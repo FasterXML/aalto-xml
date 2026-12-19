@@ -1560,7 +1560,59 @@ public final class ReaderScanner
                     break;
 
                 case XmlCharTypes.CT_DTD_LT:
-                    if (!inDecl) {
+                    if (!inDecl && quoteChar == 0) {
+                        if (_inputPtr >= _inputEnd) {
+                            loadMoreGuaranteed();
+                        }
+                        if (_inputBuffer[_inputPtr] == '!') {
+                            ++_inputPtr;
+                            if (_inputPtr >= _inputEnd) {
+                                loadMoreGuaranteed();
+                            }
+                            if (_inputBuffer[_inputPtr] == '-') {
+                                ++_inputPtr;
+                                if (_inputPtr >= _inputEnd) {
+                                    loadMoreGuaranteed();
+                                }
+                                if (_inputBuffer[_inputPtr] == '-') {
+                                    ++_inputPtr;
+                                    if (outputBuffer != null) {
+                                        _textBuilder.setCurrentLength(outPtr);
+                                        _textBuilder.append("<!--");
+                                    }
+                                    finishDTDComment(outputBuffer != null);
+                                    if (outputBuffer != null) {
+                                        _textBuilder.append("-->");
+                                        outputBuffer = _textBuilder.getBufferWithoutReset();
+                                        outPtr = _textBuilder.getCurrentLength();
+                                    }
+                                    continue main_loop;
+                                }
+                                if (outputBuffer != null) {
+                                    outputBuffer[outPtr++] = '<';
+                                    if (outPtr >= outputBuffer.length) {
+                                        outputBuffer = _textBuilder.finishCurrentSegment();
+                                        outPtr = 0;
+                                    }
+                                    outputBuffer[outPtr++] = '!';
+                                    if (outPtr >= outputBuffer.length) {
+                                        outputBuffer = _textBuilder.finishCurrentSegment();
+                                        outPtr = 0;
+                                    }
+                                }
+                                c = '-';
+                                inDecl = true;
+                                break;
+                            }
+                            if (outputBuffer != null) {
+                                outputBuffer[outPtr++] = '<';
+                                if (outPtr >= outputBuffer.length) {
+                                    outputBuffer = _textBuilder.finishCurrentSegment();
+                                    outPtr = 0;
+                                }
+                            }
+                            c = '!';
+                        }
                         inDecl = true;
                     }
                     break;
@@ -1606,6 +1658,111 @@ public final class ReaderScanner
         char c = skipInternalWs(false, null);
         if (c != '>') {
             throwUnexpectedChar(c, " expected '>' after the internal subset");
+        }
+    }
+
+    private void finishDTDComment(boolean copyContents) throws XMLStreamException
+    {
+        final int[] TYPES = sCharTypes.OTHER_CHARS;
+        final char[] inputBuffer = _inputBuffer;
+        char[] outputBuffer = copyContents ? _textBuilder.getBufferWithoutReset() : null;
+        int outPtr = copyContents ? _textBuilder.getCurrentLength() : 0;
+
+        main_loop:
+        while (true) {
+            char c;
+
+            ascii_loop:
+            while (true) {
+                int ptr = _inputPtr;
+                if (ptr >= _inputEnd) {
+                    loadMoreGuaranteed();
+                    ptr = _inputPtr;
+                }
+                int max = _inputEnd;
+                if (outputBuffer != null) {
+                    if (outPtr >= outputBuffer.length) {
+                        outputBuffer = _textBuilder.finishCurrentSegment();
+                        outPtr = 0;
+                    }
+                    int max2 = ptr + (outputBuffer.length - outPtr);
+                    if (max2 < max) {
+                        max = max2;
+                    }
+                }
+                while (ptr < max) {
+                    c = inputBuffer[ptr++];
+                    if (c <= 0xFF) {
+                        if (TYPES[c] != 0) {
+                            _inputPtr = ptr;
+                            break ascii_loop;
+                        }
+                    } else if (c >= 0xD800) {
+                        _inputPtr = ptr;
+                        break ascii_loop;
+                    }
+                    if (outputBuffer != null) {
+                        outputBuffer[outPtr++] = c;
+                    }
+                }
+                _inputPtr = ptr;
+            }
+
+            if (c <= 0xFF) {
+                switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                case XmlCharTypes.CT_WS_CR:
+                    if (_inputPtr >= _inputEnd) {
+                        loadMoreGuaranteed();
+                    }
+                    if (inputBuffer[_inputPtr] == '\n') {
+                        ++_inputPtr;
+                    }
+                    markLF();
+                    c = '\n';
+                    break;
+                case XmlCharTypes.CT_WS_LF:
+                    markLF();
+                    break;
+                case XmlCharTypes.CT_HYPHEN:
+                    if (_inputPtr >= _inputEnd) {
+                        loadMoreGuaranteed();
+                    }
+                    if (_inputBuffer[_inputPtr] == '-') {
+                        ++_inputPtr;
+                        if (_inputPtr >= _inputEnd) {
+                            loadMoreGuaranteed();
+                        }
+                        if (_inputBuffer[_inputPtr++] != '>') {
+                            reportDoubleHyphenInComments();
+                        }
+                        break main_loop;
+                    }
+                    break;
+                }
+            } else if (c >= 0xD800) {
+                if (c < 0xE000) {
+                    char d = checkSurrogate(c);
+                    if (outputBuffer != null) {
+                        outputBuffer[outPtr++] = c;
+                        if (outPtr >= outputBuffer.length) {
+                            outputBuffer = _textBuilder.finishCurrentSegment();
+                            outPtr = 0;
+                        }
+                    }
+                    c = d;
+                } else if (c >= 0xFFFE) {
+                    c = handleInvalidXmlChar(c);
+                }
+            }
+
+            if (outputBuffer != null) {
+                outputBuffer[outPtr++] = c;
+            }
+        }
+        if (outputBuffer != null) {
+            _textBuilder.setCurrentLength(outPtr);
         }
     }
 
