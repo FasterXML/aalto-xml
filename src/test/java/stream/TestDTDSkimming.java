@@ -56,11 +56,48 @@ public class TestDTDSkimming extends base.BaseTestCase
 
     }
 
+    // [aalto-xml#139]
+    @Test
+    public void testDtdCommentWithQuotesIssue139() throws Exception
+    {
+        final String[] subsets = new String[] {
+                "\n  <!-- doesn't -->\n",
+                "\n  <!-- \"unclosed double quote -->\n",
+                "\n  <!-- a > b ] 'single' \"double\" -->\n",
+                "\n  <!-- doesn't -->\n  <!ENTITY foo \"<!-- not a comment\">\n  <!-- \"another' -->\n"
+        };
+        for (String subset : subsets) {
+            _doTestInternalSubset(null, false, subset);
+            _doTestInternalSubset(null, true, subset);
+            _doTestInternalSubset("UTF-8", false, subset);
+            _doTestInternalSubset("UTF-8", true, subset);
+        }
+    }
+
     /*
     /**********************************************************************
     /* Helper methods
     /**********************************************************************
      */
+
+    private void _doTestInternalSubset(String encoding, boolean skip, String internalSubset)
+        throws IOException, XMLStreamException
+    {
+        String DOC = "<!DOCTYPE root [" + internalSubset + "]><root/>";
+        XMLStreamReader2 sr = createReader(DOC, encoding);
+        assertTokenType(START_DOCUMENT, sr.getEventType());
+        assertTokenType(DTD, sr.next());
+        if (!skip) {
+            assertEquals("root", sr.getPrefixedName());
+            assertEquals(internalSubset, sr.getText());
+        }
+        assertTokenType(START_ELEMENT, sr.next());
+        assertEquals("root", sr.getLocalName());
+        assertTokenType(END_ELEMENT, sr.next());
+        assertEquals("root", sr.getLocalName());
+        assertTokenType(END_DOCUMENT, sr.next());
+        sr.close();
+    }
 
     private void _doTestSimple(String encoding, boolean skip)
         throws IOException, XMLStreamException
