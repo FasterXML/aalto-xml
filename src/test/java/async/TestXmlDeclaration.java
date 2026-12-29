@@ -1,5 +1,9 @@
 package async;
 
+import java.nio.ByteBuffer;
+
+import javax.xml.stream.XMLStreamException;
+
 import com.fasterxml.aalto.AsyncByteArrayFeeder;
 import com.fasterxml.aalto.AsyncByteBufferFeeder;
 import com.fasterxml.aalto.AsyncXMLInputFactory;
@@ -15,6 +19,91 @@ import static org.junit.jupiter.api.Assertions.*;
 public class TestXmlDeclaration extends AsyncTestBase
 {
     private final int[] CHUNK_SIZES = new int[] { 1, 2, 3, 5, 9, 33 };
+
+    @Test
+    public void testUtf8BomWithoutDeclaration() throws Exception
+    {
+        _testUtf8Bom("\uFEFF<root/>", false);
+        _testUtf8Bom("\uFEFF  <root/>", false);
+    }
+
+    @Test
+    public void testUtf8BomWithDeclaration() throws Exception
+    {
+        _testUtf8Bom("\uFEFF<?xml version='1.0' encoding='UTF-8'?><root/>", true);
+    }
+
+    @Test
+    public void testUtf8BomOnlyAtStart() throws Exception
+    {
+        final AsyncXMLInputFactory f = new InputFactoryImpl();
+        for (int chunkSize : new int[] { 1, 2, 3, 128 }) {
+            AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
+            _verifyBomInText(new AsyncReaderWrapperForByteArray(srArray, chunkSize, "\uFEFF<root>\uFEFF</root>"));
+            srArray.close();
+
+            AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
+            _verifyBomInText(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, "\uFEFF<root>\uFEFF</root>"));
+            srBuffer.close();
+        }
+    }
+
+    private void _verifyBomInText(AsyncReaderWrapper reader) throws Exception
+    {
+        assertTokenType(START_DOCUMENT, reader.nextToken());
+        assertTokenType(START_ELEMENT, reader.nextToken());
+        assertTokenType(CHARACTERS, reader.nextToken());
+        assertEquals("\uFEFF", reader.currentText());
+        assertTokenType(END_ELEMENT, reader.nextToken());
+        assertTokenType(END_DOCUMENT, reader.nextToken());
+    }
+
+    @Test
+    public void testIncompleteUtf8Bom() throws Exception
+    {
+        final AsyncXMLInputFactory f = new InputFactoryImpl();
+        byte[] bytes = { (byte) 0xEF, (byte) 0xBB };
+        AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
+        srArray.getInputFeeder().feedInput(bytes, 0, bytes.length);
+        assertTokenType(EVENT_INCOMPLETE, srArray.next());
+        srArray.getInputFeeder().endOfInput();
+        assertThrows(XMLStreamException.class, srArray::next);
+        srArray.close();
+
+        AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
+        srBuffer.getInputFeeder().feedInput(ByteBuffer.wrap(bytes));
+        assertTokenType(EVENT_INCOMPLETE, srBuffer.next());
+        srBuffer.getInputFeeder().endOfInput();
+        assertThrows(XMLStreamException.class, srBuffer::next);
+        srBuffer.close();
+    }
+
+    private void _testUtf8Bom(String xml, boolean declaration) throws Exception
+    {
+        final AsyncXMLInputFactory f = new InputFactoryImpl();
+        for (int chunkSize : new int[] { 1, 2, 3, 5, 9, 33, 128 }) {
+            AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
+            _verifyUtf8Bom(srArray, new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml), declaration);
+            srArray.close();
+
+            AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
+            _verifyUtf8Bom(srBuffer, new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml), declaration);
+            srBuffer.close();
+        }
+    }
+
+    private void _verifyUtf8Bom(AsyncXMLStreamReader<?> sr, AsyncReaderWrapper reader,
+            boolean declaration) throws Exception
+    {
+        assertTokenType(START_DOCUMENT, reader.nextToken());
+        assertEquals("UTF-8", sr.getEncoding());
+        assertEquals(declaration ? "1.0" : null, sr.getVersion());
+        assertEquals(declaration ? "UTF-8" : null, sr.getCharacterEncodingScheme());
+        assertTokenType(START_ELEMENT, reader.nextToken());
+        assertEquals("root", sr.getLocalName());
+        assertTokenType(END_ELEMENT, reader.nextToken());
+        assertTokenType(END_DOCUMENT, reader.nextToken());
+    }
 
     @Test
     public void testNoDeclaration() throws Exception
