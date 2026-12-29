@@ -263,6 +263,9 @@ public abstract class AsyncByteScanner
      */
     protected int _pendingInput = 0;
 
+    // Number of bytes of the optional initial UTF-8 BOM read; -1 once checked.
+    private int _utf8BomBytes = 0;
+
     /**
      * Flag that is sent when calling application indicates that there will
      * be no more input to parse.
@@ -800,8 +803,11 @@ public abstract class AsyncByteScanner
         if (_nextEvent == EVENT_INCOMPLETE) { // nope
             // The very first thing: XML declaration handling
             if (_state == STATE_PROLOG_INITIAL) {
-                if (_inputPtr >= _inputEnd) {
+                if (_utf8BomBytes >= 0 && !skipOptionalUtf8Bom()) {
                     return _currToken;
+                }
+                if (_inputPtr >= _inputEnd) {
+                    return _endOfInput ? TOKEN_EOI : _currToken;
                 }
                 // Ok: see if we have what looks like XML declaration; process:
                 if (_pendingInput != 0) { // already parsing (potential) XML declaration
@@ -907,6 +913,32 @@ public abstract class AsyncByteScanner
             return handleDTD();
         }
         return throwInternal(); // should never get here
+    }
+
+    private boolean skipOptionalUtf8Bom() throws XMLStreamException
+    {
+        while (_utf8BomBytes < 3) {
+            if (_inputPtr >= _inputEnd) {
+                if (_endOfInput && _utf8BomBytes > 0) {
+                    reportInputProblem("Incomplete UTF-8 byte order mark");
+                }
+                return false;
+            }
+            int b = _currentByte() & 0xFF;
+            if (_utf8BomBytes == 0 && b != 0xEF) {
+                _utf8BomBytes = -1;
+                return true;
+            }
+            int expected = (_utf8BomBytes == 0) ? 0xEF : (_utf8BomBytes == 1) ? 0xBB : 0xBF;
+            if (b != expected) {
+                reportInputProblem("Invalid UTF-8 byte order mark");
+            }
+            ++_inputPtr;
+            ++_utf8BomBytes;
+        }
+        _rowStartOffset += 3;
+        _utf8BomBytes = -1;
+        return true;
     }
 
     /**
