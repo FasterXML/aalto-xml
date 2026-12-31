@@ -1015,6 +1015,11 @@ public class AsyncByteArrayScanner
                     return EVENT_INCOMPLETE;
                 }
                 _tokenIncomplete = false;
+                // Skipping may have ended with an unexpanded entity
+                if (_nextEvent == ENTITY_REFERENCE) {
+                    _textBuilder.resetWithEmpty(); // clear skipped text
+                    return (_currToken = ENTITY_REFERENCE);
+                }
             }
             _currToken = _nextEvent = EVENT_INCOMPLETE;
             _state = STATE_DEFAULT;
@@ -1242,6 +1247,8 @@ public class AsyncByteArrayScanner
                 {
                     byte b = _inputBuffer[_inputPtr++];
                     if (b == BYTE_QMARK) {
+                        // No data: must clear text of the preceding event
+                        _textBuilder.resetWithEmpty();
                         // Quick check, can we see '>' as well? All done, if so
                         if (_inputPtr < _inputEnd && _inputBuffer[_inputPtr] == BYTE_GT) {
                             ++_inputPtr;
@@ -1491,13 +1498,14 @@ public class AsyncByteArrayScanner
         }
         // and now we have the full value
         verifyAndAppendEntityCharacter(_entityValue);
+        // must be cleared before finishing, which may add new pending input
+        _pendingInput = 0;
         _currToken = CHARACTERS;
         if (_cfgLazyParsing) {
             _tokenIncomplete = true;
         } else {
             finishCharacters();
         }
-        _pendingInput = 0;
         return _currToken;
     }
 
@@ -2570,8 +2578,9 @@ public class AsyncByteArrayScanner
      * characters are not to be handled (not pending input
      * is to be added).
      *
-     * @return True, if skipping ending with an unexpanded
-     *   entity; false if not
+     * @return True if end of the text segment was reached (if due to an unexpanded
+     *   entity, <code>_nextEvent</code> is set to <code>ENTITY_REFERENCE</code>);
+     *   false if more input is needed
      */
     @Override
     protected boolean skipCharacters()
@@ -2580,6 +2589,9 @@ public class AsyncByteArrayScanner
         if (_pendingInput != 0) {
             if (!skipPending()) {
                 return false;
+            }
+            if (_nextEvent == ENTITY_REFERENCE) { // unexpanded entity ends text
+                return true;
             }
         }
 
@@ -3290,7 +3302,15 @@ public class AsyncByteArrayScanner
                         c = decodeUtf8_4((c & 0xFF), c2, c3, next);
                     }
                 } 
-                return c;
+                // Must verify range: overlong sequences could otherwise produce any character,
+                // including 0 that callers take to mean "incomplete"
+                if (c < 0 || c > (MAX_UNICODE_CHAR - 0x10000)) {
+                    reportInputProblem("Invalid 4-byte UTF-8 sequence: decoded value 0x"
+                            +Integer.toHexString(c + 0x10000)+" outside of valid range (0x10000 - 0x10ffff)");
+                }
+                // Callers expect actual code point, but decode method already subtracted
+                // 0x10000 (for surrogate creation), need to add back
+                return c + 0x10000;
             }
         default: // should never occur:
             throwInternal();
@@ -3421,7 +3441,6 @@ public class AsyncByteArrayScanner
     protected boolean handleNsDecl() throws XMLStreamException
     {
         final int[] TYPES = _charTypes.ATTR_CHARS;
-        char[] attrBuffer = _nameBuffer;
         final int quoteChar = (int) _elemAttrQuote;
 
         // First; any pending input?
@@ -3431,6 +3450,8 @@ public class AsyncByteArrayScanner
             }
             _pendingInput = 0;
         }
+        // NOTE: only access now, may have been replaced when handling pending input
+        char[] attrBuffer = _nameBuffer;
         
         value_loop:
         while (true) {
