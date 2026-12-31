@@ -46,3 +46,11 @@ Arnaud Vié (@UnasZole)
  * Reported #56: Aalto writes too many default namespace `xmlns` attributes if
   `IS_REPAIRING_NAMESPACES` enabled
   (1.4.0)
+
+Dickson Wu (@DicksonWu654)
+ * Reported #139: Quotes in DTD comments cause an unexpected end of input
+  (1.5.0)
+
+@Rainly0926
+ * Contributed fix for #139: Quotes in DTD comments cause an unexpected end of input
+  (1.5.0)
