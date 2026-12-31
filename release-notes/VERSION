@@ -6,6 +6,9 @@ Project: aalto-xml
 
 1.5.0 (not yet released)
 
+#134: `XMLStreamWriter2.writeSpace()` does not close open start tag
+ (reported by Lukas W)
+ (fix contributed by @PHJ2000)
 #139: Quotes in DTD comments cause an unexpected end of input
  (reported by Dickson W)
  (fix contributed by @Rainly0926)
