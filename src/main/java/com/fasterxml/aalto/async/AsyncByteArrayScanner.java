@@ -96,6 +96,7 @@ public class AsyncByteArrayScanner
     /**********************************************************************
      */
 
+    @Override
     protected int parseCommentContents() throws XMLStreamException
     {
         // Left-overs from last input block?
@@ -220,8 +221,6 @@ public class AsyncByteArrayScanner
                         reportDoubleHyphenInComments();
                     }
                     _textBuilder.setCurrentLength(outPtr);
-                    _state = STATE_DEFAULT;
-                    _nextEvent = EVENT_INCOMPLETE;
                     return COMMENT;
                 }
                 break;
@@ -268,8 +267,6 @@ public class AsyncByteArrayScanner
             if (b != BYTE_GT) {
                 reportDoubleHyphenInComments();
             } 
-            _state = STATE_DEFAULT;
-            _nextEvent = EVENT_INCOMPLETE;
             return COMMENT;
         }
         // Otherwise can use default code
@@ -282,6 +279,7 @@ public class AsyncByteArrayScanner
     /**********************************************************************
      */
 
+    @Override
     protected int parsePIData() throws XMLStreamException
     {
         // Left-overs from last input block?
@@ -400,8 +398,6 @@ public class AsyncByteArrayScanner
                 if (_inputBuffer[_inputPtr] == BYTE_GT) { // end
                     ++_inputPtr;
                     _textBuilder.setCurrentLength(outPtr);
-                    _state = STATE_DEFAULT;
-                    _nextEvent = EVENT_INCOMPLETE;
                     return PROCESSING_INSTRUCTION;
                 }
                 // Not end mark, just need to reprocess the second char
@@ -438,8 +434,6 @@ public class AsyncByteArrayScanner
                 return 0;
             }
             ++_inputPtr;
-            _state = STATE_DEFAULT;
-            _nextEvent = EVENT_INCOMPLETE;
             return PROCESSING_INSTRUCTION;
         }
         // Otherwise can use default code
@@ -463,8 +457,10 @@ public class AsyncByteArrayScanner
             outPtr = 0;
             _elemAttrQuote = 0;
             _inDtdDeclaration = false;
+            _dtdMarkupState = DTD_MARKUP_NONE;
         } else {
-            if (_pendingInput != 0) {
+            // Pending input within comment or PI is handled by its content parsing
+            if (_pendingInput != 0 && _dtdMarkupState < DTD_MARKUP_COMMENT) {
                 if (!handleAndAppendPending()) {
                     return false;
                 }
@@ -478,6 +474,15 @@ public class AsyncByteArrayScanner
         
         main_loop:
         while (true) {
+            // Comments and PIs may contain quotes, '<', '>' and ']', so handle separately
+            if (_dtdMarkupState != DTD_MARKUP_NONE) {
+                _textBuilder.setCurrentLength(outPtr);
+                if (!handleDTDCommentOrPI()) {
+                    return false;
+                }
+                outputBuffer = _textBuilder.getBufferWithoutReset();
+                outPtr = _textBuilder.getCurrentLength();
+            }
             int c;
             // Then the tight ASCII non-funny-char loop:
             ascii_loop:
@@ -577,8 +582,10 @@ public class AsyncByteArrayScanner
                 break;
 
             case XmlCharTypes.CT_DTD_LT:
-                if (!_inDtdDeclaration) {
+                if (!_inDtdDeclaration && _elemAttrQuote == 0) {
                     _inDtdDeclaration = true;
+                    // may turn out to be a comment or PI instead
+                    _dtdMarkupState = DTD_MARKUP_LT;
                 }
                 break;
             case XmlCharTypes.CT_DTD_GT:
@@ -1209,7 +1216,7 @@ public class AsyncByteArrayScanner
     {
         // Most common case first:
         if (_state == STATE_PI_IN_DATA) {
-            return parsePIData();
+            return finishPIData();
         }
 
         main_loop:
@@ -1260,7 +1267,7 @@ public class AsyncByteArrayScanner
                         }
                         // If not, we'll move to 'data' portion of PI
                         _state = STATE_PI_IN_DATA;
-                        return parsePIData();
+                        return finishPIData();
                     }
                     // Otherwise, it's an error
                     reportMissingPISpace(decodeCharForError(b));
@@ -1273,7 +1280,7 @@ public class AsyncByteArrayScanner
                 // Can just move to "data" portion right away
                 _state = STATE_PI_IN_DATA;
                 _textBuilder.resetWithEmpty();
-                return parsePIData();
+                return finishPIData();
             case STATE_PI_AFTER_TARGET_QMARK:
                 {
                     // Must get '>' following '?' we saw right after name
@@ -1308,7 +1315,7 @@ public class AsyncByteArrayScanner
     protected final int handleComment() throws XMLStreamException
     {
         if (_state == STATE_COMMENT_CONTENT) {
-            return parseCommentContents();
+            return finishCommentContents();
         }
         if (_inputPtr >= _inputEnd) {
             return EVENT_INCOMPLETE;
@@ -1321,7 +1328,7 @@ public class AsyncByteArrayScanner
             }
             _state = STATE_COMMENT_CONTENT;
             _textBuilder.resetWithEmpty();
-            return parseCommentContents();
+            return finishCommentContents();
         }
         if (_state == STATE_COMMENT_HYPHEN2) {
             // We are almost done, just need to get '>' at the end

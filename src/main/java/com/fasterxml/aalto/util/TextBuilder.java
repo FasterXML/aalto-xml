@@ -618,6 +618,7 @@ public final class TextBuilder
         char[] curr = _currentSegment;
         if (_currentSize >= curr.length) {
             expand(1);
+            curr = _currentSegment;
         }
         curr[_currentSize++] = c;
     }
