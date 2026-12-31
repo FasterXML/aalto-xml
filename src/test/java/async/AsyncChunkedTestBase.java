@@ -50,6 +50,10 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
         boolean coalesces() { return this == READ_COALESCING || this == SKIP_COALESCING; }
     }
 
+    protected interface TokenSource {
+        int next() throws XMLStreamException;
+    }
+
     protected interface Check {
         void run(int chunkSize, boolean useBuffer, Mode mode) throws Exception;
     }
@@ -204,12 +208,23 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
     private String parse(byte[] xml, int chunkSize, boolean useBuffer, Mode mode) throws XMLStreamException
     {
         final AsyncXMLStreamReader<?> sr = createReader(useBuffer, mode);
-        final StringBuilder sb = new StringBuilder();
         final ChunkedInput input = new ChunkedInput(sr, xml, chunkSize);
+        final String events = readEvents(sr, input::nextToken, mode.skips());
+        sr.close();
+        return events;
+    }
+
+    /**
+     * Reads all events, returned using notation explained in class description. Can be used
+     * for blocking readers as well.
+     */
+    protected String readEvents(XMLStreamReader2 sr, TokenSource tokens, boolean skip) throws XMLStreamException
+    {
+        final StringBuilder sb = new StringBuilder();
         int openText = 0; // type of the text event for which closing bracket is yet to be added
         int type;
 
-        while ((type = input.nextToken()) != END_DOCUMENT) {
+        while ((type = tokens.next()) != END_DOCUMENT) {
             if (type != openText) {
                 if (openText != 0) {
                     sb.append(']');
@@ -220,9 +235,8 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
                     openText = type;
                 }
             }
-            appendEvent(sb, sr, type, mode.skips());
+            appendEvent(sb, sr, type, skip);
         }
-        sr.close();
         return sb.toString();
     }
 
