@@ -1,5 +1,7 @@
 package async;
 
+import java.nio.charset.StandardCharsets;
+
 import javax.xml.stream.XMLStreamException;
 
 import com.fasterxml.aalto.AsyncByteArrayFeeder;
@@ -34,16 +36,7 @@ public class TestXmlDeclaration extends AsyncTestBase
     @Test
     public void testUtf8BomOnlyAtStart() throws Exception
     {
-        final AsyncXMLInputFactory f = new InputFactoryImpl();
-        for (int chunkSize : CHUNK_SIZES) {
-            AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
-            _verifyBomInText(new AsyncReaderWrapperForByteArray(srArray, chunkSize, "\uFEFF<root>\uFEFF</root>"));
-            srArray.close();
-
-            AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
-            _verifyBomInText(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, "\uFEFF<root>\uFEFF</root>"));
-            srBuffer.close();
-        }
+        _checkAll("\uFEFF<root>\uFEFF</root>", (sr, reader) -> _verifyBomInText(reader));
     }
 
     private void _verifyBomInText(AsyncReaderWrapper reader) throws Exception
@@ -59,47 +52,17 @@ public class TestXmlDeclaration extends AsyncTestBase
     @Test
     public void testIncompleteUtf8Bom() throws Exception
     {
-        final AsyncXMLInputFactory f = new InputFactoryImpl();
-        byte[] bytes = { (byte) 0xEF, (byte) 0xBB };
-        for (int chunkSize : CHUNK_SIZES) {
-            AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
-            _verifyIncompleteBom(new AsyncReaderWrapperForByteArray(srArray, chunkSize, bytes));
-            srArray.close();
-
-            AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
-            _verifyIncompleteBom(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, bytes));
-            srBuffer.close();
-        }
-    }
-
-    private void _verifyIncompleteBom(AsyncReaderWrapper reader)
-    {
-        XMLStreamException e = assertThrows(XMLStreamException.class, reader::nextToken);
-        verifyException(e, "Incomplete UTF-8 byte order mark");
+        _checkAll(new byte[] { (byte) 0xEF, (byte) 0xBB },
+                _failsWith("Incomplete UTF-8 byte order mark"));
     }
 
     @Test
     public void testUtf8BomWithConflictingEncoding() throws Exception
     {
-        final AsyncXMLInputFactory f = new InputFactoryImpl();
         for (String enc : new String[] { "ISO-8859-1", "US-ASCII" }) {
             final String xml = "\uFEFF<?xml version='1.0' encoding='"+enc+"'?><root>\u00E9</root>";
-            for (int chunkSize : CHUNK_SIZES) {
-                AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
-                _verifyConflictingEncoding(new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml), enc);
-                srArray.close();
-
-                AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
-                _verifyConflictingEncoding(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml), enc);
-                srBuffer.close();
-            }
+            _checkAll(xml, _failsWith("Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark"));
         }
-    }
-
-    private void _verifyConflictingEncoding(AsyncReaderWrapper reader, String enc)
-    {
-        XMLStreamException e = assertThrows(XMLStreamException.class, reader::nextToken);
-        verifyException(e, "Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
     }
 
     // Input that ends before it is known whether there is an XML declaration
@@ -107,38 +70,44 @@ public class TestXmlDeclaration extends AsyncTestBase
     @Test
     public void testTruncatedAtStart() throws Exception
     {
-        final AsyncXMLInputFactory f = new InputFactoryImpl();
         for (String xml : new String[] { "<", "<?", "<?xm", "\uFEFF", "\uFEFF<", "\uFEFF<?" }) {
-            for (int chunkSize : CHUNK_SIZES) {
-                AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
-                _verifyTruncated(new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml));
-                srArray.close();
-
-                AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
-                _verifyTruncated(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml));
-                srBuffer.close();
-            }
+            _checkAll(xml, _failsWith("Unexpected End-of-input in prolog"));
         }
     }
 
-    private void _verifyTruncated(AsyncReaderWrapper reader)
-    {
-        XMLStreamException e = assertThrows(XMLStreamException.class, reader::nextToken);
-        verifyException(e, "Unexpected End-of-input in prolog");
+    private interface ReaderCheck {
+        void check(AsyncXMLStreamReader<?> sr, AsyncReaderWrapper reader) throws Exception;
     }
 
-    private void _testUtf8Bom(String xml, boolean declaration) throws Exception
+    private void _checkAll(String xml, ReaderCheck check) throws Exception
+    {
+        _checkAll(xml.getBytes(StandardCharsets.UTF_8), check);
+    }
+
+    // Runs given check with both feeder types, all chunk sizes
+    private void _checkAll(byte[] xml, ReaderCheck check) throws Exception
     {
         final AsyncXMLInputFactory f = new InputFactoryImpl();
         for (int chunkSize : CHUNK_SIZES) {
             AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
-            _verifyUtf8Bom(srArray, new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml), declaration);
+            check.check(srArray, new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml));
             srArray.close();
 
             AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
-            _verifyUtf8Bom(srBuffer, new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml), declaration);
+            check.check(srBuffer, new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml));
             srBuffer.close();
         }
+    }
+
+    private ReaderCheck _failsWith(String msg)
+    {
+        return (sr, reader) -> verifyException(
+                assertThrows(XMLStreamException.class, reader::nextToken), msg);
+    }
+
+    private void _testUtf8Bom(String xml, boolean declaration) throws Exception
+    {
+        _checkAll(xml, (sr, reader) -> _verifyUtf8Bom(sr, reader, declaration));
     }
 
     private void _verifyUtf8Bom(AsyncXMLStreamReader<?> sr, AsyncReaderWrapper reader,
