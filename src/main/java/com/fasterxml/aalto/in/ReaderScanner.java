@@ -963,65 +963,72 @@ public final class ReaderScanner
     private void handleNsDeclaration(PName name, char quoteChar)
         throws XMLStreamException
     {
+        final int[] TYPES = sCharTypes.ATTR_CHARS;
         int attrPtr = 0;
         char[] attrBuffer = _nameBuffer;
 
+        value_loop:
         while (true) {
             if (_inputPtr >= _inputEnd) {
                 loadMoreGuaranteed();
             }
             char c = _inputBuffer[_inputPtr++];
-            if (c == quoteChar) {
-                break;
-            }
-            if (c == '&') { // entity
-                int d = handleEntityInText(false);
-                if (d == 0) { // general entity; should never happen
-                    reportUnexpandedEntityInAttr(name, true);
+            // Same handling as with other attributes, see `collectValue()`
+            if (c <= 0xFF) {
+                switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                    break;
+                case XmlCharTypes.CT_WS_CR:
+                    if (_inputPtr >= _inputEnd) {
+                        loadMoreGuaranteed();
+                    }
+                    if (_inputBuffer[_inputPtr] == '\n') {
+                        ++_inputPtr;
+                    }
+                    // fall through
+                case XmlCharTypes.CT_WS_LF:
+                    markLF();
+                    // fall through
+                case XmlCharTypes.CT_WS_TAB:
+                    c = ' ';
+                    break;
+                case XmlCharTypes.CT_LT:
+                    throwUnexpectedChar(c, "'<' not allowed in attribute value");
+                case XmlCharTypes.CT_AMP:
+                    {
+                        int d = handleEntityInText(false);
+                        if (d == 0) { // general entity; should never happen
+                            reportUnexpandedEntityInAttr(name, true);
+                        }
+                        // Ok; does it need a surrogate though? (over 16 bits)
+                        if ((d >> 16) != 0) {
+                            if (attrPtr >= attrBuffer.length) {
+                                _nameBuffer = attrBuffer = DataUtil.growArrayBy(attrBuffer, attrBuffer.length);
+                            }
+                            d -= 0x10000;
+                            attrBuffer[attrPtr++] = (char) (0xD800 | (d >> 10));
+                            d = 0xDC00 | (d & 0x3FF);
+                        }
+                        c = (char) d;
+                    }
+                    break;
+                case XmlCharTypes.CT_ATTR_QUOTE:
+                    if (c == quoteChar) {
+                        break value_loop;
+                    }
                 }
-                // Ok; does it need a surrogate though? (over 16 bits)
-                if ((d >> 16) != 0) {
+            } else if (c >= 0xD800) {
+                if (c < 0xE000) {
+                    // if ok, returns second surrogate; otherwise exception
+                    char d = checkSurrogate(c);
                     if (attrPtr >= attrBuffer.length) {
                         _nameBuffer = attrBuffer = DataUtil.growArrayBy(attrBuffer, attrBuffer.length);
                     }
-                    d -= 0x10000;
-                    attrBuffer[attrPtr++] = (char) (0xD800 | (d >> 10));
-                    d = 0xDC00 | (d & 0x3FF);
-                }
-                c = (char) d;
-            } else if (c == '<') { // error
-                throwUnexpectedChar(c, "'<' not allowed in attribute value");
-            } else {
-                if (c < INT_SPACE) {
-                    if (c == '\n' || c == '\r') {
-                        if (c == '\r') {
-                            if (_inputPtr >= _inputEnd) {
-                                loadMoreGuaranteed();
-                            }
-                            if (_inputBuffer[_inputPtr] == '\n') {
-                                ++_inputPtr;
-                            }
-                        }
-                        markLF();
-                        // As with other attributes, need to convert all white space to space
-                        c = ' ';
-                    } else if (c == '\t') {
-                        c = ' ';
-                    } else {
-                        c = handleInvalidXmlChar(c);
-                    }
-                } else if (c >= 0xD800) {
-                    if (c < 0xE000) {
-                        // if ok, returns second surrogate; otherwise exception
-                        char d = checkSurrogate(c);
-                        if (attrPtr >= attrBuffer.length) {
-                            _nameBuffer = attrBuffer = DataUtil.growArrayBy(attrBuffer, attrBuffer.length);
-                        }
-                        attrBuffer[attrPtr++] = c;
-                        c = d;
-                    } else if (c >= 0xFFFE) {
-                        c = handleInvalidXmlChar(c);
-                    }
+                    attrBuffer[attrPtr++] = c;
+                    c = d;
+                } else if (c >= 0xFFFE) {
+                    c = handleInvalidXmlChar(c);
                 }
             }
             if (attrPtr >= attrBuffer.length) {

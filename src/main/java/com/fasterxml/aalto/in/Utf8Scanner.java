@@ -2674,9 +2674,6 @@ public final class Utf8Scanner
             reportInvalidOther(d & 0xFF, _inputPtr);
         }
 
-        /* note: won't change it to negative here, since caller
-         * already knows it'll need a surrogate
-         */
         return ((c << 6) | (d & 0x3F)) - 0x10000;
     }
 

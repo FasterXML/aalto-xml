@@ -25,15 +25,9 @@ public class NamespaceInvalidChars160Test extends base.BaseTestCase
     }
 
     @Test
-    public void testInvalidCharsFromReader() throws Exception {
+    public void testInvalidChars() throws Exception {
         for (String str : new String[] { "\uFFFE", "\uFFFF", "\u0001", "\u0000", "<" }) {
             _verifyFails(str, false);
-        }
-    }
-
-    @Test
-    public void testInvalidCharsFromBytes() throws Exception {
-        for (String str : new String[] { "\uFFFE", "\uFFFF", "\u0001", "\u0000", "<" }) {
             _verifyFails(str, true);
         }
     }
@@ -42,7 +36,7 @@ public class NamespaceInvalidChars160Test extends base.BaseTestCase
     {
         for (String name : new String[] { "attr", "xmlns", "xmlns:ns" }) {
             final XMLStreamReader sr = _reader("<root "+name+"='a"+invalid+"b'/>", useBytes);
-            assertThrows(XMLStreamException.class, () -> sr.next(), "Attribute: "+name);
+            assertThrows(XMLStreamException.class, () -> sr.next(), "Attribute: "+name+", bytes: "+useBytes);
         }
     }
 

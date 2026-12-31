@@ -4,7 +4,6 @@ import java.io.ByteArrayInputStream;
 import java.io.StringReader;
 
 import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamException;
 
 import org.codehaus.stax2.XMLStreamReader2;
 
@@ -29,14 +28,10 @@ public class IllegalCharHandler159Test extends AsyncChunkedTestBase
             +"<root a='\u0001b' xmlns:ns='c\u0001'>d\u0001\ne<!--f\u0001\ng--><?p h\u0001i?>"
             +"<![CDATA[j\u0001\nk\u0001]]><b/>\u0001l</root>";
 
-    private final static String EXP = "D[a*b|<!--c*--><?d *e?><!ENTITY f 'g*'>]"
-            +"<*b|c*>d*\ne#[f*\ng]?[h*i]j*\nk*<></>*l</>";
+    private final static String EXP = "D[root|null|a*b|<!--c*--><?d *e?><!ENTITY f 'g*'>]"
+            +"<root a=\"*b\" xmlns:ns=\"c*\">T[d*\ne]#[f*\ng]?[p|h*i]T[j*\nk*]<b></b>T[*l]</root>";
 
     private final static int EXP_LINES = 4;
-
-    private interface TokenSource {
-        int next() throws XMLStreamException;
-    }
 
     @Test
     public void testFromBytes() throws Exception {
@@ -80,40 +75,10 @@ public class IllegalCharHandler159Test extends AsyncChunkedTestBase
         // Can only be set via implementation class
         ((StreamReaderImpl) sr).getConfig().setIllegalCharHandler(new ReplacingIllegalCharHandler('*'));
 
-        final StringBuilder sb = new StringBuilder();
-        for (int type; (type = tokens.next()) != END_DOCUMENT; ) {
-            if (skip) {
-                continue;
-            }
-            switch (type) {
-            case DTD:
-                sb.append("D[").append(sr.getDTDInfo().getDTDSystemId()).append('|').append(sr.getText()).append(']');
-                break;
-            case START_ELEMENT:
-                sb.append('<');
-                if (sr.getAttributeCount() > 0) {
-                    sb.append(sr.getAttributeValue(0)).append('|').append(sr.getNamespaceURI("ns"));
-                }
-                sb.append('>');
-                break;
-            case END_ELEMENT:
-                sb.append("</>");
-                break;
-            case COMMENT:
-                sb.append("#[").append(sr.getText()).append(']');
-                break;
-            case PROCESSING_INSTRUCTION:
-                sb.append("?[").append(sr.getPIData()).append(']');
-                break;
-            case CHARACTERS:
-            case CDATA:
-                sb.append(sr.getText());
-                break;
-            default:
-            }
-        }
+        final String events = readEvents(sr, tokens, skip);
         if (!skip) {
-            assertEquals(EXP, sb.toString(), desc);
+            // CDATA reported as CHARACTERS if coalescing
+            assertEquals(EXP, events.replace("C[", "T["), desc);
         }
         assertEquals(EXP_LINES, sr.getLocationInfo().getCurrentLocation().getLineNumber(), desc);
     }
