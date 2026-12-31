@@ -22,10 +22,18 @@ Project: aalto-xml
 #148: Blocking parser ignores UTF-8 BOM if XML declaration specifies a different
   encoding
  (NOTE: such documents are now rejected, even if content is all ASCII)
+#150: Async parser rejects DOCTYPE with internal subset but no external identifier
 #152: Report conflicting single-byte encoding declarations in UTF-16 and
   UTF-32 documents when creating a blocking reader
- (reported by @cowtowncoder)
  (fix contributed by @Sense-Uesugi)
+#156: Blocking parser fails on, or misinterprets, processing instructions in internal
+  DTD subset that contain quotes or markup delimiters
+ (also: white space in namespace URIs is now normalized to spaces; control characters
+  in processing instructions are now rejected when reading via `Reader`)
+#158: Blocking parser truncates DOCTYPE public/system ids longer than 60 characters;
+  fails on non-Latin-1 system ids from `Reader`
+ (also: async parser does not decode non-ASCII characters, normalize linefeeds or
+  reject control characters in system ids; nor normalize white space in public ids)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

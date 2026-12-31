@@ -427,6 +427,7 @@ public final class ReaderScanner
          * end:
          */
         if (c == '>') { // fine, we are done
+            _textBuilder.resetWithEmpty(); // clear text of the preceding event
             _tokenIncomplete = false;
             return (_currToken = DTD);
         }
@@ -1001,10 +1002,11 @@ public final class ReaderScanner
                             ++_inputPtr;
                         }
                         markLF();
-                        c = '\n';
                     } else if (c != '\t') {
                         throwInvalidSpace(c);
                     }
+                    // As with other attributes, need to convert all white space to space
+                    c = ' ';
                 }
             }
             if (attrPtr >= attrBuffer.length) {
@@ -1391,10 +1393,20 @@ public final class ReaderScanner
     @Override
     protected final void finishPI() throws XMLStreamException
     {
+        _textBuilder.resetWithEmpty();
+        appendPIContents();
+    }
+
+    /**
+     * Appends processing instruction data after whatever text buffer already
+     * contains; end marker will be consumed but not appended.
+     */
+    private void appendPIContents() throws XMLStreamException
+    {
         final int[] TYPES = sCharTypes.OTHER_CHARS;
         final char[] inputBuffer = _inputBuffer;
-        char[] outputBuffer = _textBuilder.resetWithEmpty();
-        int outPtr = 0;
+        char[] outputBuffer = _textBuilder.getBufferWithoutReset();
+        int outPtr = _textBuilder.getCurrentLength();
 
         main_loop:
         while (true) {
@@ -1437,6 +1449,9 @@ public final class ReaderScanner
 
             if (c <= 0xFF) {
                 switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -1586,6 +1601,21 @@ public final class ReaderScanner
                                 _textBuilder.append("<!--");
                                 appendCommentContents();
                                 _textBuilder.append("-->");
+                                outputBuffer = _textBuilder.getBufferWithoutReset();
+                                outPtr = _textBuilder.getCurrentLength();
+                            }
+                            continue main_loop;
+                        }
+                        // Same for processing instructions (check above loaded more input if necessary)
+                        if (_inputPtr < _inputEnd && _inputBuffer[_inputPtr] == '?') {
+                            ++_inputPtr;
+                            if (outputBuffer == null) {
+                                skipPI();
+                            } else {
+                                _textBuilder.setCurrentLength(outPtr);
+                                _textBuilder.append("<?");
+                                appendPIContents();
+                                _textBuilder.append("?>");
                                 outputBuffer = _textBuilder.getBufferWithoutReset();
                                 outPtr = _textBuilder.getCurrentLength();
                             }
@@ -2556,6 +2586,9 @@ public final class ReaderScanner
 
             if (c <= 0xFF) {
                 switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -3147,15 +3180,13 @@ public final class ReaderScanner
             }
             if (addSpace) {
                 if (outPtr >= outputBuffer.length) {
-                    outputBuffer = _textBuilder.finishCurrentSegment();
-                    outPtr = 0;
+                    _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
                 }
                 outputBuffer[outPtr++] = ' ';
                 addSpace = false;
             }
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = c;
         }
@@ -3177,7 +3208,7 @@ public final class ReaderScanner
                 loadMoreGuaranteed();
             }
             char c = _inputBuffer[_inputPtr++];
-            if (TYPES[c] != 0) {
+            if (c <= 0xFF) {
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
@@ -3202,10 +3233,21 @@ public final class ReaderScanner
                         break main_loop;
                     }
                 }
+            } else if (c >= 0xD800) {
+                if (c < 0xE000) {
+                    // if ok, returns second surrogate; otherwise exception
+                    char d = checkSurrogate(c);
+                    if (outPtr >= outputBuffer.length) {
+                        _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
+                    }
+                    outputBuffer[outPtr++] = c;
+                    c = d;
+                } else if (c >= 0xFFFE) {
+                    c = handleInvalidXmlChar(c);
+                }
             }
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = c;
         }

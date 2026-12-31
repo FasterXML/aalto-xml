@@ -1,6 +1,7 @@
 package com.fasterxml.aalto.async;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 import javax.xml.stream.XMLStreamException;
 
@@ -272,6 +273,14 @@ public abstract class AsyncByteScanner
      */
     protected int _pendingInput = 0;
 
+    /**
+     * Undecoded bytes of the system id of DOCTYPE being parsed: since input can be split
+     * at any point, including within multi-byte characters, only decoded once complete.
+     */
+    private byte[] _systemIdBytes;
+
+    private int _systemIdLength;
+
     // Number of bytes of the optional initial UTF-8 BOM read; 3 once check is complete
     // (whether or not there was a BOM)
     private int _utf8BomBytes = 0;
@@ -461,11 +470,81 @@ public abstract class AsyncByteScanner
     }
 
     protected void verifyAndSetPublicId() throws XMLStreamException {
-        _publicId = _textBuilder.contentsAsString();
+        _publicId = _normalizePublicId(_textBuilder.contentsAsString());
+    }
+
+    /**
+     * Converts each sequence of white space into a single space, dropping trailing one,
+     * same way as blocking parser does. Done once id is complete since white space
+     * can be split between input chunks.
+     */
+    private String _normalizePublicId(String id)
+    {
+        final StringBuilder sb = new StringBuilder(id.length());
+        boolean addSpace = false;
+
+        for (int i = 0, len = id.length(); i < len; ++i) {
+            final char c = id.charAt(i);
+            if (c <= ' ') {
+                addSpace = true;
+                continue;
+            }
+            if (addSpace) {
+                sb.append(' ');
+                addSpace = false;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     protected void verifyAndSetSystemId() throws XMLStreamException {
-        _systemId = _textBuilder.contentsAsString();
+        _systemId = _decodeSystemId(_systemIdBytes, _systemIdLength);
+        _systemIdBytes = null;
+    }
+
+    /**
+     * Decodes system id from its undecoded bytes, once all of them are available
+     * (see {@link #_systemIdBytes}); also validates characters and normalizes linefeeds.
+     */
+    private String _decodeSystemId(byte[] raw, int len) throws XMLStreamException
+    {
+        final int[] TYPES = _charTypes.ATTR_CHARS;
+        final StringBuilder sb = new StringBuilder(len);
+
+        for (int i = 0; i < len; ) {
+            int c = raw[i++] & 0xFF;
+            final int type = TYPES[c];
+            if (type == XmlCharTypes.CT_INVALID) {
+                c = handleInvalidXmlChar(c);
+            } else if (type == XmlCharTypes.CT_WS_CR) { // "\r" and "\r\n" both become "\n"
+                if (i < len && raw[i] == BYTE_LF) {
+                    ++i;
+                }
+                c = '\n';
+            } else if (c > 0x7F && type != XmlCharTypes.CT_OK) { // multi-byte UTF-8 character
+                final int moreBytes = (c >= 0xF0) ? 3 : ((c >= 0xE0) ? 2 : 1);
+                c &= (0x3F >> moreBytes);
+                for (int end = i + moreBytes; i < end; ++i) {
+                    // If id ends too early, what follows is the closing quote
+                    int d = ((i < len) ? raw[i] : _elemAttrQuote) & 0xFF;
+                    if ((d & 0xC0) != 0x080) {
+                        reportInvalidOther(d);
+                    }
+                    c = (c << 6) | (d & 0x3F);
+                }
+                if (moreBytes == 3) {
+                    if (c < 0x10000 || c > MAX_UNICODE_CHAR) {
+                        reportInputProblem("Invalid 4-byte UTF-8 sequence: decoded value 0x"
+                                +Integer.toHexString(c)+" outside of valid range (0x10000 - 0x10ffff)");
+                    }
+                } else if ((c >= 0xD800 && c < 0xE000) || c >= 0xFFFE) {
+                    c = handleInvalidXmlChar(c);
+                }
+            }
+            sb.appendCodePoint(c);
+        }
+        return sb.toString();
     }
 
     /*
@@ -1044,7 +1123,7 @@ public abstract class AsyncByteScanner
             _state = STATE_DEFAULT;
             return handleComment();
         }
-        if (b == BYTE_D) {
+        if (b == BYTE_D && isProlog) { // no DOCTYPE allowed in epilog
             _nextEvent = DTD;
             _state = STATE_DEFAULT;
             return handleDTD();
@@ -1535,9 +1614,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_GT) {
-                        _state = STATE_DEFAULT;
-                        _nextEvent = EVENT_INCOMPLETE;
-                        return DTD;
+                        return finishDTDWithoutSubset();
                     }
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
                         _state = STATE_DTD_BEFORE_IDS;
@@ -1552,10 +1629,11 @@ public abstract class AsyncByteScanner
                 }
                 {
                     byte b = _nextByte();
-                    if (b == BYTE_GT) {
-                        _state = STATE_DEFAULT;
-                        _nextEvent = EVENT_INCOMPLETE;
-                        return DTD;
+                    // No external id? If so, rest is handled the same way as after one
+                    if (b == BYTE_GT || b == BYTE_LBRACKET) {
+                        --_inputPtr; // safe, was just read from the current buffer
+                        _state = STATE_DTD_AFTER_SYSTEM_ID;
+                        continue main_loop;
                     }
                     PName name;
                     if ((name = parseNewName(b)) == null) {
@@ -1623,7 +1701,7 @@ public abstract class AsyncByteScanner
                 }
                 {
                     char[] buf = _textBuilder.resetWithEmpty();
-                    if (_inputPtr >= _inputEnd || !parseDtdId(buf, 0, false)) {
+                    if (_inputPtr >= _inputEnd || !parsePublicId(buf, 0)) {
                         _state = STATE_DTD_PUBLIC_ID;
                         break;
                     }
@@ -1633,7 +1711,7 @@ public abstract class AsyncByteScanner
                 continue main_loop;
     
             case STATE_DTD_PUBLIC_ID: 
-                if (!parseDtdId(_textBuilder.getBufferWithoutReset(), _textBuilder.getCurrentLength(), false)) {
+                if (!parsePublicId(_textBuilder.getBufferWithoutReset(), _textBuilder.getCurrentLength())) {
                     break;
                 }
                 verifyAndSetPublicId();
@@ -1661,19 +1739,13 @@ public abstract class AsyncByteScanner
                 if (_elemAttrQuote != BYTE_QUOT && _elemAttrQuote != BYTE_APOS) {
                     reportPrologUnexpChar(true, decodeCharForError(_elemAttrQuote), " (expected '\"' or ''' for SYSTEM ID)");
                 }
-                {
-                    char[] buf = _textBuilder.resetWithEmpty();
-                    if (_inputPtr >= _inputEnd || !parseDtdId(buf, 0, true)) {
-                        _state = STATE_DTD_SYSTEM_ID;
-                        break;
-                    }
-                }
-                verifyAndSetSystemId();
-                _state = STATE_DTD_AFTER_SYSTEM_ID;
-                continue main_loop;
+                _systemIdBytes = new byte[60];
+                _systemIdLength = 0;
+                _state = STATE_DTD_SYSTEM_ID;
+                // fall through (ok to skip bounds checks, parseSystemId() does it)
 
             case STATE_DTD_SYSTEM_ID: 
-                if (!parseDtdId(_textBuilder.getBufferWithoutReset(), _textBuilder.getCurrentLength(), true)) {
+                if (!parseSystemId()) {
                     break;
                 }
                 verifyAndSetSystemId();
@@ -1690,9 +1762,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_GT) {
-                        _state = STATE_DEFAULT;
-                        _nextEvent = EVENT_INCOMPLETE;
-                        return DTD;
+                        return finishDTDWithoutSubset();
                     }
                     if (b != BYTE_LBRACKET) {
                         reportPrologUnexpChar(true, decodeCharForError(_elemAttrQuote), " (expected either '[' for internal subset, or '>' to end DOCTYPE)");
@@ -1724,6 +1794,15 @@ public abstract class AsyncByteScanner
             }
         }
         return _currToken;
+    }
+
+    private int finishDTDWithoutSubset()
+    {
+        // must clear text of the preceding event, or external id
+        _textBuilder.resetWithEmpty();
+        _state = STATE_DEFAULT;
+        _nextEvent = EVENT_INCOMPLETE;
+        return DTD;
     }
 
     /**
@@ -1794,7 +1873,7 @@ public abstract class AsyncByteScanner
         return result;
     }
 
-    private final boolean parseDtdId(char[] outputBuffer, int outputPtr, boolean system) throws XMLStreamException
+    private final boolean parsePublicId(char[] outputBuffer, int outputPtr) throws XMLStreamException
     {
         final int quote = (int) _elemAttrQuote;
         while (_inputPtr < _inputEnd) {
@@ -1803,16 +1882,33 @@ public abstract class AsyncByteScanner
                 _textBuilder.setCurrentLength(outputPtr);
                 return true;
             }
-            if (!system && !validPublicIdChar(ch)) {
-                reportPrologUnexpChar(true, decodeCharForError((byte) ch), " (not valid in " + (system ? "SYSTEM" : "PUBLIC") + " ID)");
+            if (!validPublicIdChar(ch)) {
+                reportPrologUnexpChar(true, ch, " (not valid in PUBLIC ID)");
             }
             if (outputPtr >= outputBuffer.length) {
                 outputBuffer = _textBuilder.finishCurrentSegment();
                 outputPtr = 0;
             }
+            // No decoding needed: only ASCII characters are valid in public ids
             outputBuffer[outputPtr++] = (char) ch;
         }
         _textBuilder.setCurrentLength(outputPtr);
+        return false;
+    }
+
+    // Only collects bytes: see `_decodeSystemId()` for decoding
+    private final boolean parseSystemId() throws XMLStreamException
+    {
+        while (_inputPtr < _inputEnd) {
+            final byte b = _nextByte();
+            if (b == _elemAttrQuote) {
+                return true;
+            }
+            if (_systemIdLength >= _systemIdBytes.length) {
+                _systemIdBytes = Arrays.copyOf(_systemIdBytes, 2 * _systemIdLength);
+            }
+            _systemIdBytes[_systemIdLength++] = b;
+        }
         return false;
     }
 
