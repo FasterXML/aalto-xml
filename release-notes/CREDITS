@@ -54,3 +54,11 @@ Dickson Wu (@DicksonWu654)
 @Rainly0926
  * Contributed fix for #139: Quotes in DTD comments cause an unexpected end of input
   (1.5.0)
+
+Adam Dickmeiss (@adamdickmeiss)
+ * Reported #143: Async parser rejects UTF-8 byte order mark at start of document
+  (1.5.0)
+
+Jiarun Zheng (@macbesu)
+ * Contributed fix for #143: Async parser rejects UTF-8 byte order mark at start of document
+  (1.5.0)
