@@ -460,7 +460,7 @@ public class TestElementParsing extends AsyncTestBase
     
     private void _testElementsWithIllegalChars(final int chunkSize, final boolean checkValues, final String SPC) throws Exception
     {
-        char replaced = ' ';
+        char replaced = '*';
         char illegal = 22;
         final String VALUE = "Gr" + illegal;
         final String VALUE_REPL = "Gr" + replaced;

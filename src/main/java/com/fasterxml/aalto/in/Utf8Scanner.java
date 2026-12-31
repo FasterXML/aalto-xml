@@ -327,6 +327,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -398,19 +399,55 @@ public final class Utf8Scanner
     private void handleNsDeclaration(PName name, byte quoteByte)
         throws XMLStreamException
     {
+        final int[] TYPES = _charTypes.ATTR_CHARS;
         int attrPtr = 0;
         char[] attrBuffer = _nameBuffer;
 
+        value_loop:
         while (true) {
             if (_inputPtr >= _inputEnd) {
                 loadMoreGuaranteed();
             }
-            byte b = _inputBuffer[_inputPtr++];
-            if (b == quoteByte) {
+            int c = (int) _inputBuffer[_inputPtr++] & 0xFF;
+            // Same handling as with other attributes, see `collectValue()`
+            switch (TYPES[c]) {
+            case XmlCharTypes.CT_INVALID:
+                c = handleInvalidXmlChar(c);
                 break;
-            }
-            int c;
-            if (b == BYTE_AMP) { // entity
+            case XmlCharTypes.CT_WS_CR:
+                if (_inputPtr >= _inputEnd) {
+                    loadMoreGuaranteed();
+                }
+                if (_inputBuffer[_inputPtr] == BYTE_LF) {
+                    ++_inputPtr;
+                }
+                // fall through
+            case XmlCharTypes.CT_WS_LF:
+                markLF();
+                // fall through
+            case XmlCharTypes.CT_WS_TAB:
+                c = INT_SPACE;
+                break;
+            case XmlCharTypes.CT_MULTIBYTE_2:
+                c = decodeUtf8_2(c);
+                break;
+            case XmlCharTypes.CT_MULTIBYTE_3:
+                c = decodeUtf8_3(c);
+                break;
+            case XmlCharTypes.CT_MULTIBYTE_4:
+                c = decodeUtf8_4(c);
+                if (attrPtr >= attrBuffer.length) {
+                    _nameBuffer = attrBuffer = DataUtil.growArrayBy(attrBuffer, attrBuffer.length);
+                }
+                // Let's add first part right away:
+                attrBuffer[attrPtr++] = (char) (0xD800 | (c >> 10));
+                c = 0xDC00 | (c & 0x3FF);
+                break;
+            case XmlCharTypes.CT_MULTIBYTE_N:
+                reportInvalidInitial(c);
+            case XmlCharTypes.CT_LT:
+                throwUnexpectedChar(c, "'<' not allowed in attribute value");
+            case XmlCharTypes.CT_AMP:
                 c = handleEntityInText(false);
                 if (c == 0) { // general entity; should never happen
                     reportUnexpandedEntityInAttr(name, true);
@@ -424,39 +461,10 @@ public final class Utf8Scanner
                     attrBuffer[attrPtr++] = (char) (0xD800 | (c >> 10));
                     c = 0xDC00 | (c & 0x3FF);
                 }
-            } else if (b == BYTE_LT) { // error
-                c = (int) b;
-                throwUnexpectedChar(c, "'<' not allowed in attribute value");
-            } else {
-                c = (int) b & 0xFF;
-                if (c < INT_SPACE) {
-                    if (c == INT_LF) {
-                        markLF();
-                    } else if (c == INT_CR) {
-                        if (_inputPtr >= _inputEnd) {
-                            loadMoreGuaranteed();
-                        }
-                        if (_inputBuffer[_inputPtr] == BYTE_LF) {
-                            ++_inputPtr;
-                        }
-                        markLF();
-                    } else if (c != INT_TAB) {
-                        throwInvalidSpace(c);
-                    }
-                    // As with other attributes, need to convert all white space to space
-                    c = INT_SPACE;
-                } else if (c > 0x7F) {
-                    c = decodeMultiByteChar(c, _inputPtr);
-                    if (c < 0) { // surrogate pair
-                        c = -c;
-                        // Let's add first part right away:
-                        if (attrPtr >= attrBuffer.length) {
-                            _nameBuffer = attrBuffer = DataUtil.growArrayBy(attrBuffer, attrBuffer.length);
-                        }
-                        c -= 0x10000;
-                        attrBuffer[attrPtr++] = (char) (0xD800 | (c >> 10));
-                        c = 0xDC00 | (c & 0x3FF);
-                    }
+                break;
+            case XmlCharTypes.CT_ATTR_QUOTE:
+                if (c == (int) quoteByte) {
+                    break value_loop;
                 }
             }
             if (attrPtr >= attrBuffer.length) {
@@ -736,6 +744,7 @@ public final class Utf8Scanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     if (_inputPtr >= _inputEnd) {
                         loadMoreGuaranteed();
@@ -822,6 +831,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -915,6 +925,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -992,6 +1003,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -1078,6 +1090,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -1406,6 +1419,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -1566,6 +1580,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -1731,6 +1746,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -1848,6 +1864,7 @@ public final class Utf8Scanner
 
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -2020,6 +2037,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -2261,6 +2279,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -2414,6 +2433,7 @@ public final class Utf8Scanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     loadMoreGuaranteed();
@@ -2554,70 +2574,6 @@ public final class Utf8Scanner
     /* Other methods, utf-decoding
     /**********************************************************************
      */
-
-    /**
-     * @return Either decoded character (if positive int); or negated
-     *    value of a high-order char (one that needs surrogate pair)
-     */
-    private final int decodeMultiByteChar(int c, int ptr)
-        throws XMLStreamException
-    {
-        int needed;
-
-        if ((c & 0xE0) == 0xC0) { // 2 bytes (0x0080 - 0x07FF)
-            c &= 0x1F;
-            needed = 1;
-        } else if ((c & 0xF0) == 0xE0) { // 3 bytes (0x0800 - 0xFFFF)
-            c &= 0x0F;
-            needed = 2;
-        } else if ((c & 0xF8) == 0xF0) {
-            // 4 bytes; double-char with surrogates and all...
-            c &= 0x07;
-            needed = 3;
-        } else {
-            reportInvalidInitial(c & 0xFF);
-            needed = 1; // never gets here
-        }
-        
-        if (ptr >= _inputEnd) {
-            loadMoreGuaranteed();
-            ptr = _inputPtr;
-        }
-        int d = (int) _inputBuffer[ptr++];
-        if ((d & 0xC0) != 0x080) {
-            reportInvalidOther(d & 0xFF, ptr);
-        }
-        c = (c << 6) | (d & 0x3F);
-        
-        if (needed > 1) { // needed == 1 means 2 bytes total
-            if (ptr >= _inputEnd) {
-                loadMoreGuaranteed();
-                ptr = _inputPtr;
-            }
-            d = (int) _inputBuffer[ptr++];
-            if ((d & 0xC0) != 0x080) {
-                reportInvalidOther(d & 0xFF, ptr);
-            }
-            c = (c << 6) | (d & 0x3F);
-            if (needed > 2) { // 4 bytes? (need surrogates)
-                if (ptr >= _inputEnd) {
-                    loadMoreGuaranteed();
-                    ptr = _inputPtr;
-                }
-                d = (int) _inputBuffer[ptr++];
-                if ((d & 0xC0) != 0x080) {
-                    reportInvalidOther(d & 0xFF, ptr);
-                }
-                c = (c << 6) | (d & 0x3F);
-                /* Need to signal such pair differently (to make comparison
-                 * easier)
-                 */
-                c = -c;
-            }
-        }
-        _inputPtr = ptr;
-        return c;
-    }
 
     private final int decodeUtf8_2(int c)
         throws XMLStreamException

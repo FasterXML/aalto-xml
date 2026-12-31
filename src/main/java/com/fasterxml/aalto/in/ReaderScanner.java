@@ -889,6 +889,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     if (_inputPtr >= _inputEnd) {
                         loadMoreGuaranteed();
@@ -992,21 +993,35 @@ public final class ReaderScanner
                 throwUnexpectedChar(c, "'<' not allowed in attribute value");
             } else {
                 if (c < INT_SPACE) {
-                    if (c == '\n') {
-                        markLF();
-                    } else if (c == '\r') {
-                        if (_inputPtr >= _inputEnd) {
-                            loadMoreGuaranteed();
+                    if (c == '\n' || c == '\r') {
+                        if (c == '\r') {
+                            if (_inputPtr >= _inputEnd) {
+                                loadMoreGuaranteed();
+                            }
+                            if (_inputBuffer[_inputPtr] == '\n') {
+                                ++_inputPtr;
+                            }
                         }
-                        if (_inputBuffer[_inputPtr] == '\n') {
-                            ++_inputPtr;
-                        }
                         markLF();
-                    } else if (c != '\t') {
-                        throwInvalidSpace(c);
+                        // As with other attributes, need to convert all white space to space
+                        c = ' ';
+                    } else if (c == '\t') {
+                        c = ' ';
+                    } else {
+                        c = handleInvalidXmlChar(c);
                     }
-                    // As with other attributes, need to convert all white space to space
-                    c = ' ';
+                } else if (c >= 0xD800) {
+                    if (c < 0xE000) {
+                        // if ok, returns second surrogate; otherwise exception
+                        char d = checkSurrogate(c);
+                        if (attrPtr >= attrBuffer.length) {
+                            _nameBuffer = attrBuffer = DataUtil.growArrayBy(attrBuffer, attrBuffer.length);
+                        }
+                        attrBuffer[attrPtr++] = c;
+                        c = d;
+                    } else if (c >= 0xFFFE) {
+                        c = handleInvalidXmlChar(c);
+                    }
                 }
             }
             if (attrPtr >= attrBuffer.length) {
@@ -1337,6 +1352,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -1559,6 +1575,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -1722,6 +1739,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -1890,6 +1908,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         int ptr = _inputPtr;
@@ -2183,6 +2202,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -2315,6 +2335,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         int ptr = _inputPtr;
@@ -2513,6 +2534,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -2665,6 +2687,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -2765,6 +2788,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         int ptr = _inputPtr;
@@ -3212,6 +3236,7 @@ public final class ReaderScanner
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {

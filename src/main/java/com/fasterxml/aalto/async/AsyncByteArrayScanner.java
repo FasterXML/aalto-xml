@@ -147,6 +147,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 {
                     if (_inputPtr >= _inputEnd) {
@@ -330,6 +331,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 {
                     if (_inputPtr >= _inputEnd) {
@@ -513,6 +515,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     _pendingInput = PENDING_STATE_CR;
@@ -664,6 +667,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 {
                     if (_inputPtr >= _inputEnd) {
@@ -2076,6 +2080,7 @@ public class AsyncByteArrayScanner
             switch (_charTypes.TEXT_CHARS[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 /* Note: can not have pending input when this method
                  * is called. No need to check that (could assert)
@@ -2219,6 +2224,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 {
                     if (_inputPtr >= _inputEnd) {
@@ -2622,6 +2628,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 {
                     if (_inputPtr >= _inputEnd) {
@@ -3045,6 +3052,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     _pendingInput = PENDING_STATE_CR;
@@ -3484,6 +3492,7 @@ public class AsyncByteArrayScanner
             switch (TYPES[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
+                break;
             case XmlCharTypes.CT_WS_CR:
                 if (_inputPtr >= _inputEnd) {
                     _pendingInput = PENDING_STATE_CR;
