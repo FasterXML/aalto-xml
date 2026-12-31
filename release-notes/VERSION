@@ -23,6 +23,10 @@ Project: aalto-xml
   encoding
  (NOTE: such documents are now rejected, even if content is all ASCII)
 #150: Async parser rejects DOCTYPE with internal subset but no external identifier
+#156: Blocking parser fails on, or misinterprets, processing instructions in internal
+  DTD subset that contain quotes or markup delimiters
+ (also: white space in namespace URIs is now normalized to spaces; control characters
+  in processing instructions are now rejected when reading via `Reader`)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

@@ -1002,10 +1002,11 @@ public final class ReaderScanner
                             ++_inputPtr;
                         }
                         markLF();
-                        c = '\n';
                     } else if (c != '\t') {
                         throwInvalidSpace(c);
                     }
+                    // As with other attributes, need to convert all white space to space
+                    c = ' ';
                 }
             }
             if (attrPtr >= attrBuffer.length) {
@@ -1392,10 +1393,20 @@ public final class ReaderScanner
     @Override
     protected final void finishPI() throws XMLStreamException
     {
+        _textBuilder.resetWithEmpty();
+        appendPIContents();
+    }
+
+    /**
+     * Appends processing instruction data after whatever text buffer already
+     * contains; end marker will be consumed but not appended.
+     */
+    private void appendPIContents() throws XMLStreamException
+    {
         final int[] TYPES = sCharTypes.OTHER_CHARS;
         final char[] inputBuffer = _inputBuffer;
-        char[] outputBuffer = _textBuilder.resetWithEmpty();
-        int outPtr = 0;
+        char[] outputBuffer = _textBuilder.getBufferWithoutReset();
+        int outPtr = _textBuilder.getCurrentLength();
 
         main_loop:
         while (true) {
@@ -1438,6 +1449,9 @@ public final class ReaderScanner
 
             if (c <= 0xFF) {
                 switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
@@ -1587,6 +1601,21 @@ public final class ReaderScanner
                                 _textBuilder.append("<!--");
                                 appendCommentContents();
                                 _textBuilder.append("-->");
+                                outputBuffer = _textBuilder.getBufferWithoutReset();
+                                outPtr = _textBuilder.getCurrentLength();
+                            }
+                            continue main_loop;
+                        }
+                        // Same for processing instructions (check above loaded more input if necessary)
+                        if (_inputPtr < _inputEnd && _inputBuffer[_inputPtr] == '?') {
+                            ++_inputPtr;
+                            if (outputBuffer == null) {
+                                skipPI();
+                            } else {
+                                _textBuilder.setCurrentLength(outPtr);
+                                _textBuilder.append("<?");
+                                appendPIContents();
+                                _textBuilder.append("?>");
                                 outputBuffer = _textBuilder.getBufferWithoutReset();
                                 outPtr = _textBuilder.getCurrentLength();
                             }
@@ -2557,6 +2586,9 @@ public final class ReaderScanner
 
             if (c <= 0xFF) {
                 switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                    break;
                 case XmlCharTypes.CT_WS_CR:
                     {
                         if (_inputPtr >= _inputEnd) {
