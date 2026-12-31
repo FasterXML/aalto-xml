@@ -3180,15 +3180,13 @@ public final class ReaderScanner
             }
             if (addSpace) {
                 if (outPtr >= outputBuffer.length) {
-                    outputBuffer = _textBuilder.finishCurrentSegment();
-                    outPtr = 0;
+                    _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
                 }
                 outputBuffer[outPtr++] = ' ';
                 addSpace = false;
             }
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = c;
         }
@@ -3210,7 +3208,7 @@ public final class ReaderScanner
                 loadMoreGuaranteed();
             }
             char c = _inputBuffer[_inputPtr++];
-            if (TYPES[c] != 0) {
+            if (c <= 0xFF) {
                 switch (TYPES[c]) {
                 case XmlCharTypes.CT_INVALID:
                     c = handleInvalidXmlChar(c);
@@ -3235,10 +3233,21 @@ public final class ReaderScanner
                         break main_loop;
                     }
                 }
+            } else if (c >= 0xD800) {
+                if (c < 0xE000) {
+                    // if ok, returns second surrogate; otherwise exception
+                    char d = checkSurrogate(c);
+                    if (outPtr >= outputBuffer.length) {
+                        _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
+                    }
+                    outputBuffer[outPtr++] = c;
+                    c = d;
+                } else if (c >= 0xFFFE) {
+                    c = handleInvalidXmlChar(c);
+                }
             }
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = c;
         }

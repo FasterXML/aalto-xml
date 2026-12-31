@@ -164,6 +164,40 @@ public class AsyncMalformedDocsTest extends AsyncChunkedTestBase
         }
     }
 
+    // [aalto-xml#158]
+    @Test
+    public void testInvalidUtf8InSystemId() throws Exception
+    {
+        final String xml = "<!DOCTYPE root SYSTEM 'a%'><root/>";
+        verifyFails(withBytes(xml, "\u00FF"), "Illegal XML character");
+        verifyFails(withBytes(xml, "\u00C3b"), "Invalid UTF-8 middle byte 0x62");
+        verifyFails(withBytes(xml, "\u00E4\u0095"), "Invalid UTF-8 middle byte 0x27"); // quote
+        verifyFails(withBytes(xml, "\u00EF\u00BF\u00BE"), "Illegal XML character"); // 0xFFFE
+        verifyFails(withBytes(xml, "\u00ED\u00A0\u0080"), "Illegal XML character"); // 0xD800
+        verifyFails(withBytes(xml, "\u00F0\u0080\u0080\u00BC"), "Invalid 4-byte UTF-8 sequence");
+        verifyFails(withBytes(xml, "\u00F4\u0090\u0080\u0080"), "Invalid 4-byte UTF-8 sequence");
+        verifyFails(withBytes("<?xml version='1.0' encoding='US-ASCII'?>"+xml, "\u00E9"), "Illegal XML character");
+    }
+
+    // Only (some) ASCII characters allowed
+    @Test
+    public void testInvalidCharsInPublicId() throws Exception
+    {
+        for (String c : new String[] { "\u00E9", "\u4567", "\uD83D\uDE00", "\t", "<" }) {
+            verifyFails("<!DOCTYPE root PUBLIC 'a"+c+"' 's'><root/>", "not valid in PUBLIC ID");
+        }
+        verifyFails("<!DOCTYPE root PUBLIC 'a\u0001' 's'><root/>", "Illegal character");
+    }
+
+    // [aalto-xml#158]
+    @Test
+    public void testControlCharsInSystemId() throws Exception
+    {
+        verifyFails("<!DOCTYPE root SYSTEM 'a\u0001b'><root/>", "Illegal XML character");
+        verifyFails("<!DOCTYPE root PUBLIC 'pub' '\u001F'><root/>", "Illegal XML character");
+        verifyFails("<!DOCTYPE root SYSTEM 'a\u0000'><root/>", "Illegal character (NULL");
+    }
+
     // Replaces '%' with given bytes, each expressed as a character
     private static byte[] withBytes(String xml, String bytes) {
         return xml.replace("%", bytes).getBytes(StandardCharsets.ISO_8859_1);
@@ -225,7 +259,7 @@ public class AsyncMalformedDocsTest extends AsyncChunkedTestBase
         verifyFails("<!DOCTYPE root PUBLIC a><root/>", "for PUBLIC ID");
         verifyFails("<!DOCTYPE root PUBLIC 'a'><root/>", "expected space after PUBLIC ID");
         verifyFails("<!DOCTYPE root PUBLIC 'a' b><root/>", "for SYSTEM ID");
-        verifyFails("<!DOCTYPE root PUBLIC '\u00E9' 'b'><root/>", "Illegal character");
+        verifyFails("<!DOCTYPE root PUBLIC '\u00E9' 'b'><root/>", "not valid in PUBLIC ID");
         verifyFails("<!DOCTYPE root SYSTEM 'b' x><root/>", "expected either '[' for internal subset, or '>'");
         verifyFails("<!DOCTYPE root SYSTEM 'b' []x><root/>", "expected '>' to end DTD");
     }
