@@ -1716,13 +1716,8 @@ public abstract class AsyncByteScanner
                 }
                 _systemIdBytes = new byte[60];
                 _systemIdLength = 0;
-                if (!parseSystemId()) {
-                    _state = STATE_DTD_SYSTEM_ID;
-                    break;
-                }
-                verifyAndSetSystemId();
-                _state = STATE_DTD_AFTER_SYSTEM_ID;
-                continue main_loop;
+                _state = STATE_DTD_SYSTEM_ID;
+                // fall through (ok to skip bounds checks, parseSystemId() does it)
 
             case STATE_DTD_SYSTEM_ID: 
                 if (!parseSystemId()) {
