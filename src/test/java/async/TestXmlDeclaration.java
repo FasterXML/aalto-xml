@@ -102,6 +102,31 @@ public class TestXmlDeclaration extends AsyncTestBase
         verifyException(e, "Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
     }
 
+    // Input that ends before it is known whether there is an XML declaration
+    // must be reported as an error, with and without BOM
+    @Test
+    public void testTruncatedAtStart() throws Exception
+    {
+        final AsyncXMLInputFactory f = new InputFactoryImpl();
+        for (String xml : new String[] { "<", "<?", "<?xm", "\uFEFF", "\uFEFF<", "\uFEFF<?" }) {
+            for (int chunkSize : CHUNK_SIZES) {
+                AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
+                _verifyTruncated(new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml));
+                srArray.close();
+
+                AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
+                _verifyTruncated(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml));
+                srBuffer.close();
+            }
+        }
+    }
+
+    private void _verifyTruncated(AsyncReaderWrapper reader)
+    {
+        XMLStreamException e = assertThrows(XMLStreamException.class, reader::nextToken);
+        verifyException(e, "Unexpected End-of-input in prolog");
+    }
+
     private void _testUtf8Bom(String xml, boolean declaration) throws Exception
     {
         final AsyncXMLInputFactory f = new InputFactoryImpl();
