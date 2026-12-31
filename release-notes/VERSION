@@ -26,8 +26,15 @@ Project: aalto-xml
 #153: Parsing a `Stax2ByteArraySource` with UTF-16, UTF-32 or other
   Reader-based decoders can fail with a NullPointerException or allow
   a later parse to overwrite the caller's array
- (reported by Tatu S)
  (fix contributed by @Aschenbath)
+#156: Blocking parser fails on, or misinterprets, processing instructions in internal
+  DTD subset that contain quotes or markup delimiters
+ (also: white space in namespace URIs is now normalized to spaces; control characters
+  in processing instructions are now rejected when reading via `Reader`)
+#158: Blocking parser truncates DOCTYPE public/system ids longer than 60 characters;
+  fails on non-Latin-1 system ids from `Reader`
+ (also: async parser does not decode non-ASCII characters, normalize linefeeds or
+  reject control characters in system ids; nor normalize white space in public ids)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

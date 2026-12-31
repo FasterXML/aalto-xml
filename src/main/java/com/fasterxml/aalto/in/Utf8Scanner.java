@@ -443,6 +443,8 @@ public final class Utf8Scanner
                     } else if (c != INT_TAB) {
                         throwInvalidSpace(c);
                     }
+                    // As with other attributes, need to convert all white space to space
+                    c = INT_SPACE;
                 } else if (c > 0x7F) {
                     c = decodeMultiByteChar(c, _inputPtr);
                     if (c < 0) { // surrogate pair
@@ -702,14 +704,12 @@ public final class Utf8Scanner
             if (addSpace) {
                 if (outPtr >= outputBuffer.length) {
                     _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                    outPtr = 0;
                 }
                 outputBuffer[outPtr++] = ' ';
                 addSpace = false;
             }
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = (char) c;
         }
@@ -758,8 +758,7 @@ public final class Utf8Scanner
                 case XmlCharTypes.CT_MULTIBYTE_4:
                     c = decodeUtf8_4(c);
                     if (outPtr >= outputBuffer.length) {
-                        outputBuffer = _textBuilder.finishCurrentSegment();
-                        outPtr = 0;
+                        _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
                     }
                     // Let's add first part right away:
                     outputBuffer[outPtr++] = (char) (0xD800 | (c >> 10));
@@ -779,7 +778,6 @@ public final class Utf8Scanner
             
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = (char) c;
         }
@@ -1917,6 +1915,21 @@ public final class Utf8Scanner
                         }
                         continue main_loop;
                     }
+                    // Same for processing instructions (check above loaded more input if necessary)
+                    if (_inputPtr < _inputEnd && _inputBuffer[_inputPtr] == BYTE_QMARK) {
+                        ++_inputPtr;
+                        if (outputBuffer == null) {
+                            skipPI();
+                        } else {
+                            _textBuilder.setCurrentLength(outPtr);
+                            _textBuilder.append("<?");
+                            appendPIContents();
+                            _textBuilder.append("?>");
+                            outputBuffer = _textBuilder.getBufferWithoutReset();
+                            outPtr = _textBuilder.getCurrentLength();
+                        }
+                        continue main_loop;
+                    }
                     inDecl = true;
                 }
                 break;
@@ -1953,10 +1966,20 @@ public final class Utf8Scanner
     @Override
     protected final void finishPI() throws XMLStreamException
     {
+        _textBuilder.resetWithEmpty();
+        appendPIContents();
+    }
+
+    /**
+     * Appends processing instruction data after whatever text buffer already
+     * contains; end marker will be consumed but not appended.
+     */
+    private void appendPIContents() throws XMLStreamException
+    {
         final int[] TYPES = _charTypes.OTHER_CHARS;
         final byte[] inputBuffer = _inputBuffer;
-        char[] outputBuffer = _textBuilder.resetWithEmpty();
-        int outPtr = 0;
+        char[] outputBuffer = _textBuilder.getBufferWithoutReset();
+        int outPtr = _textBuilder.getCurrentLength();
 
         /* At this point, space (if any) has been skipped, and we are
          * to parse and store the contents
