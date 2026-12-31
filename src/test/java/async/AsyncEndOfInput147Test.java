@@ -75,9 +75,7 @@ public class AsyncEndOfInput147Test extends AsyncTestBase
                 +"<b:x/><![CDATA[ ]] ]]><!-- - --><?pi ? ?></root>").getBytes(StandardCharsets.UTF_8);
         _parseAll(doc);
         for (int len = 0; len < doc.length; ++len) {
-            final byte[] part = Arrays.copyOf(doc, len);
-            assertThrows(XMLStreamException.class, () -> _parse(part, 1, false, false, false), "length "+len);
-            _verifyFails(part, null);
+            _verifyFails(Arrays.copyOf(doc, len), null);
         }
     }
 
@@ -130,15 +128,14 @@ public class AsyncEndOfInput147Test extends AsyncTestBase
         final AsyncXMLStreamReader<?> sr = useBuffer
                 ? f.createAsyncForByteBuffer() : f.createAsyncForByteArray();
         int offset = 0;
-        boolean ended = false;
         int type;
 
         while ((type = sr.next()) != END_DOCUMENT) {
             if (type != EVENT_INCOMPLETE) {
                 continue;
             }
-            assertFalse(ended, "EVENT_INCOMPLETE after endOfInput()");
-            assertTrue(sr.getInputFeeder().needMoreInput());
+            // always false after end of input
+            assertTrue(sr.getInputFeeder().needMoreInput(), "EVENT_INCOMPLETE, but can not feed more input");
             final int len = Math.min(chunkSize, xml.length - offset);
             if (len > 0) {
                 if (useBuffer) {
@@ -150,7 +147,6 @@ public class AsyncEndOfInput147Test extends AsyncTestBase
             }
             if (len == 0 || (eagerEnd && offset == xml.length)) {
                 sr.getInputFeeder().endOfInput();
-                ended = true;
             }
         }
         sr.close();

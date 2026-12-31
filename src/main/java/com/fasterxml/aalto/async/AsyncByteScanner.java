@@ -862,7 +862,7 @@ public abstract class AsyncByteScanner
     /**
      * Method that does actual parsing for {@link #nextFromProlog}; returns
      * <code>EVENT_INCOMPLETE</code> when running out of input, regardless of whether
-     * end of input has been indicated.
+     * end of input has been indicated (except for incomplete UTF-8 BOM, reported as error).
      */
     private final int _nextFromProlog(boolean isProlog) throws XMLStreamException
     {
