@@ -120,6 +120,25 @@ public class TestDoctypeParsing extends AsyncTestBase
         }
     }
 
+    // [aalto-xml#145]: PIs may contain same characters as comments, as well as "<!--"
+    @Test
+    public void testPIsInInternalSubset() throws Exception
+    {
+        final String[] subsets = new String[] {
+                "<?pi?>",
+                "<?pi a > b <!-- c ?>",
+                "<?pi doesn't ?>",
+                "<?pi \"unclosed ] > ]> ?>",
+                "<?pi a ? b ?? > c ??>",
+                "<?pi it's \u00A7 \u4567 \uD83D\uDE00?><!ENTITY x '<?not a pi'>",
+                "<!-- <?pi ' --><?pi --> ' ?><!ELEMENT root EMPTY><?pi <!-- ?>"
+        };
+        for (String subset : subsets) {
+            _testInternalSubset(subset, subset);
+        }
+        _testInternalSubset("<?pi\r\nisn't\r?>\r\n", "<?pi\nisn't\n?>\n");
+    }
+
     // [aalto-xml#145]: linefeeds must be retained (and normalized) regardless of chunking
     @Test
     public void testLinefeedsInInternalSubset() throws Exception

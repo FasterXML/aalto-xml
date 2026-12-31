@@ -279,6 +279,7 @@ public class AsyncByteArrayScanner
     /**********************************************************************
      */
 
+    @Override
     protected int parsePIData() throws XMLStreamException
     {
         // Left-overs from last input block?
@@ -397,8 +398,6 @@ public class AsyncByteArrayScanner
                 if (_inputBuffer[_inputPtr] == BYTE_GT) { // end
                     ++_inputPtr;
                     _textBuilder.setCurrentLength(outPtr);
-                    _state = STATE_DEFAULT;
-                    _nextEvent = EVENT_INCOMPLETE;
                     return PROCESSING_INSTRUCTION;
                 }
                 // Not end mark, just need to reprocess the second char
@@ -435,8 +434,6 @@ public class AsyncByteArrayScanner
                 return 0;
             }
             ++_inputPtr;
-            _state = STATE_DEFAULT;
-            _nextEvent = EVENT_INCOMPLETE;
             return PROCESSING_INSTRUCTION;
         }
         // Otherwise can use default code
@@ -460,10 +457,10 @@ public class AsyncByteArrayScanner
             outPtr = 0;
             _elemAttrQuote = 0;
             _inDtdDeclaration = false;
-            _dtdCommentState = DTD_COMMENT_NONE;
+            _dtdMarkupState = DTD_MARKUP_NONE;
         } else {
-            // Pending input within comment is handled by comment parsing
-            if (_pendingInput != 0 && _dtdCommentState != DTD_COMMENT_CONTENT) {
+            // Pending input within comment or PI is handled by its content parsing
+            if (_pendingInput != 0 && _dtdMarkupState < DTD_MARKUP_COMMENT) {
                 if (!handleAndAppendPending()) {
                     return false;
                 }
@@ -477,10 +474,10 @@ public class AsyncByteArrayScanner
         
         main_loop:
         while (true) {
-            // Comments may contain quotes, '>' and ']', so handle separately
-            if (_dtdCommentState != DTD_COMMENT_NONE) {
+            // Comments and PIs may contain quotes, '<', '>' and ']', so handle separately
+            if (_dtdMarkupState != DTD_MARKUP_NONE) {
                 _textBuilder.setCurrentLength(outPtr);
-                if (!handleDTDComment()) {
+                if (!handleDTDCommentOrPI()) {
                     return false;
                 }
                 outputBuffer = _textBuilder.getBufferWithoutReset();
@@ -587,8 +584,8 @@ public class AsyncByteArrayScanner
             case XmlCharTypes.CT_DTD_LT:
                 if (!_inDtdDeclaration && _elemAttrQuote == 0) {
                     _inDtdDeclaration = true;
-                    // may turn out to be a comment instead
-                    _dtdCommentState = DTD_COMMENT_LT;
+                    // may turn out to be a comment or PI instead
+                    _dtdMarkupState = DTD_MARKUP_LT;
                 }
                 break;
             case XmlCharTypes.CT_DTD_GT:
@@ -1219,7 +1216,7 @@ public class AsyncByteArrayScanner
     {
         // Most common case first:
         if (_state == STATE_PI_IN_DATA) {
-            return parsePIData();
+            return finishPIData();
         }
 
         main_loop:
@@ -1270,7 +1267,7 @@ public class AsyncByteArrayScanner
                         }
                         // If not, we'll move to 'data' portion of PI
                         _state = STATE_PI_IN_DATA;
-                        return parsePIData();
+                        return finishPIData();
                     }
                     // Otherwise, it's an error
                     reportMissingPISpace(decodeCharForError(b));
@@ -1283,7 +1280,7 @@ public class AsyncByteArrayScanner
                 // Can just move to "data" portion right away
                 _state = STATE_PI_IN_DATA;
                 _textBuilder.resetWithEmpty();
-                return parsePIData();
+                return finishPIData();
             case STATE_PI_AFTER_TARGET_QMARK:
                 {
                     // Must get '>' following '?' we saw right after name
