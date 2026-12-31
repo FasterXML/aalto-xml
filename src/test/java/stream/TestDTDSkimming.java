@@ -56,25 +56,40 @@ public class TestDTDSkimming extends base.BaseTestCase
 
     }
 
+    // [aalto-xml#139]
+    @Test
+    public void testDtdCommentWithQuotesIssue139() throws Exception
+    {
+        final String[] subsets = new String[] {
+                "\n  <!-- doesn't -->\n",
+                "\n  <!-- \"unclosed double quote -->\n",
+                "\n  <!-- a > b ] 'single' \"double\" -->\n",
+                "\n  <!-- doesn't -->\n  <!ENTITY foo \"<!-- not a comment\">\n  <!-- \"another' -->\n"
+        };
+        for (String subset : subsets) {
+            _doTestInternalSubset(null, false, subset);
+            _doTestInternalSubset(null, true, subset);
+            _doTestInternalSubset("UTF-8", false, subset);
+            _doTestInternalSubset("UTF-8", true, subset);
+        }
+    }
+
     /*
     /**********************************************************************
     /* Helper methods
     /**********************************************************************
      */
 
-    private void _doTestSimple(String encoding, boolean skip)
+    private void _doTestInternalSubset(String encoding, boolean skip, String internalSubset)
         throws IOException, XMLStreamException
     {
-        final String INTERNAL_SUBSET = "<!--test-->";
-        
-        String DOC = "<?xml version='1.0'?><!DOCTYPE root ["+INTERNAL_SUBSET+"]> <root />";
+        String DOC = "<?xml version='1.0'?><!DOCTYPE root [" + internalSubset + "]> <root />";
         XMLStreamReader2 sr = createReader(DOC, encoding);
         assertTokenType(START_DOCUMENT, sr.getEventType());
-        int t = sr.next();
-        assertTokenType(DTD, t);
+        assertTokenType(DTD, sr.next());
         if (!skip) {
             assertEquals("root", sr.getPrefixedName());
-            assertEquals(INTERNAL_SUBSET, sr.getText());
+            assertEquals(internalSubset, sr.getText());
         }
         assertTokenType(START_ELEMENT, sr.next());
         assertEquals("root", sr.getLocalName());
@@ -82,6 +97,12 @@ public class TestDTDSkimming extends base.BaseTestCase
         assertEquals("root", sr.getLocalName());
         assertTokenType(END_DOCUMENT, sr.next());
         sr.close();
+    }
+
+    private void _doTestSimple(String encoding, boolean skip)
+        throws IOException, XMLStreamException
+    {
+        _doTestInternalSubset(encoding, skip, "<!--test-->");
     }
 
     private void _doTestInvalidDup(String encoding, boolean skip)

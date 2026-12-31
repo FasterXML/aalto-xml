@@ -6,6 +6,9 @@ Project: aalto-xml
 
 1.5.0 (not yet released)
 
+#139: Quotes in DTD comments cause an unexpected end of input
+ (reported by Dickson W)
+ (fix contributed by @Rainly0926)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
