@@ -1017,6 +1017,7 @@ public class AsyncByteArrayScanner
                 _tokenIncomplete = false;
                 // Skipping may have ended with an unexpanded entity
                 if (_nextEvent == ENTITY_REFERENCE) {
+                    _textBuilder.resetWithEmpty(); // clear skipped text
                     return (_currToken = ENTITY_REFERENCE);
                 }
             }
@@ -3301,6 +3302,12 @@ public class AsyncByteArrayScanner
                         c = decodeUtf8_4((c & 0xFF), c2, c3, next);
                     }
                 } 
+                // Must verify range: overlong sequences could otherwise produce any character,
+                // including 0 that callers take to mean "incomplete"
+                if (c < 0 || c > (MAX_UNICODE_CHAR - 0x10000)) {
+                    reportInputProblem("Invalid 4-byte UTF-8 sequence: decoded value 0x"
+                            +Integer.toHexString(c + 0x10000)+" outside of valid range (0x10000 - 0x10ffff)");
+                }
                 // Callers expect actual code point, but decode method already subtracted
                 // 0x10000 (for surrogate creation), need to add back
                 return c + 0x10000;

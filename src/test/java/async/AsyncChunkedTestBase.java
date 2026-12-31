@@ -278,6 +278,8 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
             break;
         case ENTITY_REFERENCE:
             sb.append("&[").append(sr.getLocalName()).append(']');
+            // never expanded; must not expose text of the preceding event either
+            assertEquals("", sr.getText(), "Text of unexpanded entity");
             break;
         default:
             fail("Unexpected event: "+tokenTypeDesc(type));

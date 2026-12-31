@@ -3,7 +3,13 @@ package async;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
+import javax.xml.stream.XMLStreamException;
+
 import org.junit.jupiter.api.Test;
+
+import com.fasterxml.aalto.AsyncXMLStreamReader;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Tests that verify that malformed documents are reported with expected exception,
@@ -120,6 +126,41 @@ public class AsyncMalformedDocsTest extends AsyncChunkedTestBase
             verifyFails(withBytes(xml, "\u00F0abc"), "Invalid UTF-8 middle byte 0x61");
             verifyFails(withBytes(xml, "\u00F0\u009Fab"), "Invalid UTF-8 middle byte 0x61");
             verifyFails(withBytes(xml, "\u00F0\u009F\u0098a"), "Invalid UTF-8 middle byte 0x61");
+        }
+    }
+
+    // Overlong sequences, and ones for values above 0x10FFFF
+    @Test
+    public void testOutOfRangeUtf8InAttributes() throws Exception
+    {
+        for (String template : new String[] { "<root a='x%yz'>text</root>", "<root xmlns='x%yz'>text</root>" }) {
+            for (String bytes : new String[] {
+                    "\u00F0\u0080\u0080\u0080", // 0x0
+                    "\u00F0\u0080\u0080\u00BC", // '<'
+                    "\u00F0\u008F\u00BF\u00BD", // 0xFFFD
+                    "\u00F4\u0090\u0080\u0080" // 0x110000
+            }) {
+                final byte[] xml = withBytes(template, bytes);
+                // Not (yet) verified unless split between chunks
+                final int start = template.indexOf('%');
+                for (boolean useBuffer : new boolean[] { false, true }) {
+                    for (int split = start+1; split < start+4; ++split) {
+                        AsyncXMLStreamReader<?> sr = createReader(useBuffer, Mode.READ);
+                        feed(sr, xml, 0, split);
+                        assertTokenType(START_DOCUMENT, sr.next());
+                        assertTokenType(AsyncXMLStreamReader.EVENT_INCOMPLETE, sr.next());
+                        feed(sr, xml, split, xml.length - split);
+                        XMLStreamException e = assertThrows(XMLStreamException.class, () -> sr.next());
+                        verifyException(e, "Invalid 4-byte UTF-8 sequence");
+                    }
+                }
+            }
+            // but lowest, highest valid values fine
+            for (String value : new String[] { "\uD800\uDC00", "\uDBFF\uDFFD" }) {
+                String exp = template.startsWith("<root a") ? "<root a=\"x"+value+"yz\">"
+                        : "<{x"+value+"yz}root xmlns=\"x"+value+"yz\">";
+                verifyEvents(template.replace("%", value), exp+"T[text]</root>", exp+"T[]</root>");
+            }
         }
     }
 
