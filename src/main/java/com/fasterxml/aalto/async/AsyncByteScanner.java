@@ -1044,7 +1044,7 @@ public abstract class AsyncByteScanner
             _state = STATE_DEFAULT;
             return handleComment();
         }
-        if (b == BYTE_D) {
+        if (b == BYTE_D && isProlog) { // no DOCTYPE allowed in epilog
             _nextEvent = DTD;
             _state = STATE_DEFAULT;
             return handleDTD();
@@ -1535,9 +1535,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_GT) {
-                        _state = STATE_DEFAULT;
-                        _nextEvent = EVENT_INCOMPLETE;
-                        return DTD;
+                        return finishDTDWithoutSubset();
                     }
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
                         _state = STATE_DTD_BEFORE_IDS;
@@ -1552,10 +1550,11 @@ public abstract class AsyncByteScanner
                 }
                 {
                     byte b = _nextByte();
-                    if (b == BYTE_GT) {
-                        _state = STATE_DEFAULT;
-                        _nextEvent = EVENT_INCOMPLETE;
-                        return DTD;
+                    // No external id? If so, rest is handled the same way as after one
+                    if (b == BYTE_GT || b == BYTE_LBRACKET) {
+                        --_inputPtr; // safe, was just read from the current buffer
+                        _state = STATE_DTD_AFTER_SYSTEM_ID;
+                        continue main_loop;
                     }
                     PName name;
                     if ((name = parseNewName(b)) == null) {
@@ -1690,9 +1689,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_GT) {
-                        _state = STATE_DEFAULT;
-                        _nextEvent = EVENT_INCOMPLETE;
-                        return DTD;
+                        return finishDTDWithoutSubset();
                     }
                     if (b != BYTE_LBRACKET) {
                         reportPrologUnexpChar(true, decodeCharForError(_elemAttrQuote), " (expected either '[' for internal subset, or '>' to end DOCTYPE)");
@@ -1724,6 +1721,15 @@ public abstract class AsyncByteScanner
             }
         }
         return _currToken;
+    }
+
+    private int finishDTDWithoutSubset()
+    {
+        // must clear text of the preceding event, or external id
+        _textBuilder.resetWithEmpty();
+        _state = STATE_DEFAULT;
+        _nextEvent = EVENT_INCOMPLETE;
+        return DTD;
     }
 
     /**
