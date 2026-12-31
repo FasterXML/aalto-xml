@@ -6,8 +6,16 @@ Project: aalto-xml
 
 1.5.0 (not yet released)
 
+#139: Quotes in DTD comments cause an unexpected end of input
+ (reported by Dickson W)
+ (fix contributed by @Rainly0926)
+#143: Async parser rejects UTF-8 byte order mark at start of document
+ (reported by Adam D)
+ (fix contributed by Jiarun Z)
+#145: Quotes in DTD comments not handled correctly by async parser
+ (also: in DTD processing instructions)
 - Update to `oss-parent` v80
-- Update stax2-api dep to 4.3.0 (from 4.2.2)
+- Update stax2-api dep to 4.3.3 (from 4.2.2)
 
 1.4.0 (19-May-2026)
 

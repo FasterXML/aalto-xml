@@ -1681,10 +1681,21 @@ public final class Utf8Scanner
     @Override
     protected final void finishComment() throws XMLStreamException
     {
+        _textBuilder.resetWithEmpty();
+        appendCommentContents();
+    }
+
+    /**
+     * Appends comment contents (without start and end markers) after whatever
+     * text buffer already contains; start marker has been consumed, end marker
+     * will be.
+     */
+    private void appendCommentContents() throws XMLStreamException
+    {
         final int[] TYPES = _charTypes.OTHER_CHARS;
         final byte[] inputBuffer = _inputBuffer;
-        char[] outputBuffer = _textBuilder.resetWithEmpty();
-        int outPtr = 0;
+        char[] outputBuffer = _textBuilder.getBufferWithoutReset();
+        int outPtr = _textBuilder.getCurrentLength();
 
         main_loop:
         while (true) {
@@ -1887,7 +1898,25 @@ public final class Utf8Scanner
                 break;
 
             case XmlCharTypes.CT_DTD_LT:
-                if (!inDecl) {
+                if (!inDecl && quoteChar == 0) {
+                    // Comments may contain quotes, '>' and ']', so handle separately
+                    if (((_inputPtr + 3) <= _inputEnd || loadAndRetain(3))
+                            && _inputBuffer[_inputPtr] == BYTE_EXCL
+                            && _inputBuffer[_inputPtr+1] == BYTE_HYPHEN
+                            && _inputBuffer[_inputPtr+2] == BYTE_HYPHEN) {
+                        _inputPtr += 3;
+                        if (outputBuffer == null) {
+                            skipComment();
+                        } else {
+                            _textBuilder.setCurrentLength(outPtr);
+                            _textBuilder.append("<!--");
+                            appendCommentContents();
+                            _textBuilder.append("-->");
+                            outputBuffer = _textBuilder.getBufferWithoutReset();
+                            outPtr = _textBuilder.getCurrentLength();
+                        }
+                        continue main_loop;
+                    }
                     inDecl = true;
                 }
                 break;
