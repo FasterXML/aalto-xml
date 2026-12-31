@@ -30,7 +30,7 @@ Project: aalto-xml
 #158: Blocking parser truncates DOCTYPE public/system ids longer than 60 characters;
   fails on non-Latin-1 system ids from `Reader`
  (also: async parser does not decode non-ASCII characters, normalize linefeeds or
-  reject control characters in system ids)
+  reject control characters in system ids; nor normalize white space in public ids)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

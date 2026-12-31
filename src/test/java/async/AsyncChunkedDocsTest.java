@@ -397,6 +397,18 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
 
     // [aalto-xml#158]
     @Test
+    public void testWhitespaceInPublicId() throws Exception
+    {
+        verifyDoctype("root PUBLIC 'a  b\nc\rd\r\ne \r\n\n f' 's'", "a b c d e f|s|");
+        verifyDoctype("root PUBLIC 'a \n' 's'", "a|s|");
+        verifyDoctype("root PUBLIC ' \n' 's'", "|s|");
+        // long enough not to fit in a single text segment
+        final String id = repeatToLength("abc def ", LONG_TEXT) + "x";
+        verifyDoctype("root PUBLIC '"+id.replace(" ", " \r\n ")+"' 's'", id+"|s|");
+    }
+
+    // [aalto-xml#158]
+    @Test
     public void testLinefeedsInSystemId() throws Exception
     {
         verifyDoctype("root SYSTEM 'a\nb\rc\r\nd\r\r\n\n\te\r'", "null|a\nb\nc\nd\n\n\n\te\n|");

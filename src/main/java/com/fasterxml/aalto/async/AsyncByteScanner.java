@@ -470,7 +470,32 @@ public abstract class AsyncByteScanner
     }
 
     protected void verifyAndSetPublicId() throws XMLStreamException {
-        _publicId = _textBuilder.contentsAsString();
+        _publicId = _normalizePublicId(_textBuilder.contentsAsString());
+    }
+
+    /**
+     * Converts each sequence of white space into a single space, dropping trailing one,
+     * same way as blocking parser does. Done once id is complete since white space
+     * can be split between input chunks.
+     */
+    private String _normalizePublicId(String id)
+    {
+        final StringBuilder sb = new StringBuilder(id.length());
+        boolean addSpace = false;
+
+        for (int i = 0, len = id.length(); i < len; ++i) {
+            final char c = id.charAt(i);
+            if (c <= ' ') {
+                addSpace = true;
+                continue;
+            }
+            if (addSpace) {
+                sb.append(' ');
+                addSpace = false;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     protected void verifyAndSetSystemId() throws XMLStreamException {
@@ -1858,12 +1883,13 @@ public abstract class AsyncByteScanner
                 return true;
             }
             if (!validPublicIdChar(ch)) {
-                reportPrologUnexpChar(true, decodeCharForError((byte) ch), " (not valid in PUBLIC ID)");
+                reportPrologUnexpChar(true, ch, " (not valid in PUBLIC ID)");
             }
             if (outputPtr >= outputBuffer.length) {
                 outputBuffer = _textBuilder.finishCurrentSegment();
                 outputPtr = 0;
             }
+            // No decoding needed: only ASCII characters are valid in public ids
             outputBuffer[outputPtr++] = (char) ch;
         }
         _textBuilder.setCurrentLength(outputPtr);
