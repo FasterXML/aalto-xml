@@ -98,12 +98,115 @@ public class TestDoctypeParsing extends AsyncTestBase
         }
     }
 
+    // [aalto-xml#145]
+    @Test
+    public void testCommentsInInternalSubset() throws Exception
+    {
+        final String[] subsets = new String[] {
+                "<!-- fine -->",
+                "<!---->",
+                "<!-- doesn't -->",
+                "<!-- \"unclosed double quote -->",
+                "<!-- a > ] b -->",
+                "<!-- a - b < c <! d <!- e -->",
+                "<!-- doesn't --><!-- \"another' ]> -->",
+                "\n<!-- doesn't -->\n<!ENTITY foo \"<!-- not ' a comment\">\n<!-- ] -->\n",
+                "<!ELEMENT root (#PCDATA)><!-- ' --><!ATTLIST root a CDATA ']>'>",
+                "<?pi data?><!-- ' -->%pe;<!-- \" -->",
+                "<!-- it's \u00A7 \u4567 \uD83D\uDE00 ] --><!ENTITY x '\u00A7\u4567\uD83D\uDE00'>"
+        };
+        for (String subset : subsets) {
+            _testInternalSubset(subset, subset);
+        }
+    }
+
+    // [aalto-xml#145]: linefeeds must be retained (and normalized) regardless of chunking
+    @Test
+    public void testLinefeedsInInternalSubset() throws Exception
+    {
+        _testInternalSubset("\r\n<!-- isn't\r\nit\r-->\r<!ELEMENT root\r\nEMPTY>\r\n",
+                "\n<!-- isn't\nit\n-->\n<!ELEMENT root\nEMPTY>\n");
+    }
+
+    // [aalto-xml#145]: comment located at various offsets wrt text buffer segment boundaries
+    @Test
+    public void testCommentsInLongInternalSubset() throws Exception
+    {
+        final String comment = "<!-- isn't \u00A7\r\n ] -->";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 400; ++i) {
+            sb.append(comment);
+            if ((i % 3) == 0) {
+                sb.append(' ');
+            }
+        }
+        final String subset = sb.toString();
+        _testInternalSubset(subset, subset.replace("\r\n", "\n"));
+    }
+
+    // [aalto-xml#145]
+    @Test
+    public void testInvalidCommentInInternalSubset() throws Exception
+    {
+        final String XML = "<!DOCTYPE root SYSTEM 'x' [<!-- a -- b -->]><root/>";
+        final AsyncXMLInputFactory f = newAsyncInputFactory();
+        for (int chunkSize : CHUNK_SIZES) {
+            AsyncXMLStreamReader<AsyncByteArrayFeeder> sr1 = f.createAsyncForByteArray();
+            _testInvalidComment(sr1, new AsyncReaderWrapperForByteArray(sr1, chunkSize, XML));
+            AsyncXMLStreamReader<AsyncByteBufferFeeder> sr2 = f.createAsyncForByteBuffer();
+            _testInvalidComment(sr2, new AsyncReaderWrapperForByteBuffer(sr2, chunkSize, XML));
+        }
+    }
+
     /*
     /**********************************************************************
     /* Helper methods
     /**********************************************************************
      */
     
+    private final static int[] CHUNK_SIZES = new int[] { 1, 2, 3, 4, 5, 7, 11, 100000 };
+
+    private void _testInternalSubset(String subset, String expSubset) throws Exception
+    {
+        final String XML = "<!DOCTYPE root SYSTEM 'x' [" + subset + "]><!--after--><root/>";
+        final AsyncXMLInputFactory f = newAsyncInputFactory();
+        for (int chunkSize : CHUNK_SIZES) {
+            AsyncXMLStreamReader<AsyncByteArrayFeeder> sr1 = f.createAsyncForByteArray();
+            _testInternalSubset(sr1, new AsyncReaderWrapperForByteArray(sr1, chunkSize, XML), expSubset);
+            AsyncXMLStreamReader<AsyncByteBufferFeeder> sr2 = f.createAsyncForByteBuffer();
+            _testInternalSubset(sr2, new AsyncReaderWrapperForByteBuffer(sr2, chunkSize, XML), expSubset);
+        }
+    }
+
+    private void _testInternalSubset(AsyncXMLStreamReader<?> sr, AsyncReaderWrapper reader,
+            String expSubset) throws Exception
+    {
+        try {
+            assertTokenType(DTD, verifyStart(reader));
+            assertEquals("root", sr.getPrefixedName());
+            assertEquals(expSubset, sr.getText());
+            assertTokenType(COMMENT, reader.nextToken());
+            assertEquals("after", reader.currentText());
+            assertTokenType(START_ELEMENT, reader.nextToken());
+            assertTokenType(END_ELEMENT, reader.nextToken());
+            assertTokenType(END_DOCUMENT, reader.nextToken());
+        } finally {
+            sr.close();
+        }
+    }
+
+    private void _testInvalidComment(AsyncXMLStreamReader<?> sr, AsyncReaderWrapper reader) throws Exception
+    {
+        try {
+            verifyStart(reader);
+            fail("Should not pass");
+        } catch (XMLStreamException e) {
+            verifyException(e, "--");
+        } finally {
+            sr.close();
+        }
+    }
+
     private void _testSimplest(final String spaces, final int chunkSize) throws Exception
     {
         final String XML = spaces + "<!DOCTYPE root>  <root />";

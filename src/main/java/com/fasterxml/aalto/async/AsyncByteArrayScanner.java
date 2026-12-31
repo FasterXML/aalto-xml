@@ -96,6 +96,7 @@ public class AsyncByteArrayScanner
     /**********************************************************************
      */
 
+    @Override
     protected int parseCommentContents() throws XMLStreamException
     {
         // Left-overs from last input block?
@@ -220,8 +221,6 @@ public class AsyncByteArrayScanner
                         reportDoubleHyphenInComments();
                     }
                     _textBuilder.setCurrentLength(outPtr);
-                    _state = STATE_DEFAULT;
-                    _nextEvent = EVENT_INCOMPLETE;
                     return COMMENT;
                 }
                 break;
@@ -268,8 +267,6 @@ public class AsyncByteArrayScanner
             if (b != BYTE_GT) {
                 reportDoubleHyphenInComments();
             } 
-            _state = STATE_DEFAULT;
-            _nextEvent = EVENT_INCOMPLETE;
             return COMMENT;
         }
         // Otherwise can use default code
@@ -463,8 +460,10 @@ public class AsyncByteArrayScanner
             outPtr = 0;
             _elemAttrQuote = 0;
             _inDtdDeclaration = false;
+            _dtdCommentState = DTD_COMMENT_NONE;
         } else {
-            if (_pendingInput != 0) {
+            // Pending input within comment is handled by comment parsing
+            if (_pendingInput != 0 && _dtdCommentState != DTD_COMMENT_CONTENT) {
                 if (!handleAndAppendPending()) {
                     return false;
                 }
@@ -478,6 +477,15 @@ public class AsyncByteArrayScanner
         
         main_loop:
         while (true) {
+            // Comments may contain quotes, '>' and ']', so handle separately
+            if (_dtdCommentState != DTD_COMMENT_NONE) {
+                _textBuilder.setCurrentLength(outPtr);
+                if (!handleDTDComment()) {
+                    return false;
+                }
+                outputBuffer = _textBuilder.getBufferWithoutReset();
+                outPtr = _textBuilder.getCurrentLength();
+            }
             int c;
             // Then the tight ASCII non-funny-char loop:
             ascii_loop:
@@ -577,8 +585,10 @@ public class AsyncByteArrayScanner
                 break;
 
             case XmlCharTypes.CT_DTD_LT:
-                if (!_inDtdDeclaration) {
+                if (!_inDtdDeclaration && _elemAttrQuote == 0) {
                     _inDtdDeclaration = true;
+                    // may turn out to be a comment instead
+                    _dtdCommentState = DTD_COMMENT_LT;
                 }
                 break;
             case XmlCharTypes.CT_DTD_GT:
@@ -1308,7 +1318,7 @@ public class AsyncByteArrayScanner
     protected final int handleComment() throws XMLStreamException
     {
         if (_state == STATE_COMMENT_CONTENT) {
-            return parseCommentContents();
+            return finishCommentContents();
         }
         if (_inputPtr >= _inputEnd) {
             return EVENT_INCOMPLETE;
@@ -1321,7 +1331,7 @@ public class AsyncByteArrayScanner
             }
             _state = STATE_COMMENT_CONTENT;
             _textBuilder.resetWithEmpty();
-            return parseCommentContents();
+            return finishCommentContents();
         }
         if (_state == STATE_COMMENT_HYPHEN2) {
             // We are almost done, just need to get '>' at the end

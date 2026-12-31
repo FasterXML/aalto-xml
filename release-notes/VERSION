@@ -9,6 +9,7 @@ Project: aalto-xml
 #139: Quotes in DTD comments cause an unexpected end of input
  (reported by Dickson W)
  (fix contributed by @Rainly0926)
+#145: Quotes in DTD comments not handled correctly by async parser
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
