@@ -95,6 +95,15 @@ public abstract class AsyncByteScanner
 
     protected final static int STATE_DTD_EXPECT_CLOSING_GT = 50; // ']' gotten that should be followed by '>'
 
+    // Sub-states for (possible) comments and PIs within internal DTD subset; order matters
+
+    protected final static int DTD_MARKUP_NONE = 0; // not in (potential) comment or PI
+    protected final static int DTD_MARKUP_LT = 1; // "<"
+    protected final static int DTD_MARKUP_LT_EXCL = 2; // "<!"
+    protected final static int DTD_MARKUP_LT_EXCL_HYPHEN = 3; // "<!-"
+    protected final static int DTD_MARKUP_COMMENT = 4; // "<!--", maybe some content
+    protected final static int DTD_MARKUP_PI = 5; // "<?", maybe some content
+
     // For CHARACTERS, default is the basic (and only)
 
     // just seen "&"
@@ -334,6 +343,12 @@ public abstract class AsyncByteScanner
      */
     protected boolean _inDtdDeclaration;
 
+    /**
+     * State of handling of a (potential) comment or PI within internal DTD subset;
+     * one of <code>DTD_MARKUP_xxx</code> constants.
+     */
+    protected int _dtdMarkupState = DTD_MARKUP_NONE;
+
     /*
     /**********************************************************************
     /* Life-cycle
@@ -460,6 +475,24 @@ public abstract class AsyncByteScanner
 
     protected abstract int handlePI() throws XMLStreamException;
     protected abstract boolean handleDTDInternalSubset(boolean init) throws XMLStreamException;
+
+    /**
+     * Method that appends comment contents (without end marker) in text buffer,
+     * after start marker has been handled. Does not change event type or state.
+     *
+     * @return COMMENT if the end marker was handled; EVENT_INCOMPLETE if more
+     *   input is needed
+     */
+    protected abstract int parseCommentContents() throws XMLStreamException;
+
+    /**
+     * Method that appends PI contents (without end marker) in text buffer.
+     * Does not change event type or state.
+     *
+     * @return PROCESSING_INSTRUCTION if the end marker was handled;
+     *   EVENT_INCOMPLETE if more input is needed
+     */
+    protected abstract int parsePIData() throws XMLStreamException;
     protected abstract int handleComment() throws XMLStreamException;
     protected abstract int handleStartElementStart(byte b) throws XMLStreamException;
     protected abstract int handleStartElement() throws XMLStreamException;
@@ -1346,16 +1379,17 @@ public abstract class AsyncByteScanner
     
     private int handleDTD() throws XMLStreamException
     {
-        // First: left-over CRs?
-        if (_pendingInput == PENDING_STATE_CR) {
-            if (!handlePartialCR()) {
-                return EVENT_INCOMPLETE;
-            }
-        }
+        // First: internal subset handles its own pending input (incl. CRs)
         if (_state == STATE_DTD_INT_SUBSET) {
             if (handleDTDInternalSubset(false)) { // got it!
                 _state = STATE_DTD_EXPECT_CLOSING_GT;
             } else {
+                return EVENT_INCOMPLETE;
+            }
+        }
+        // Then: left-over CRs?
+        if (_pendingInput == PENDING_STATE_CR) {
+            if (!handlePartialCR()) {
                 return EVENT_INCOMPLETE;
             }
         }
@@ -1613,6 +1647,74 @@ public abstract class AsyncByteScanner
             }
         }
         return _currToken;
+    }
+
+    /**
+     * Method called after seeing '&lt;' that starts markup within internal DTD
+     * subset, to handle it if it is a comment or PI. May be called multiple times
+     * if there is not enough input: progress is retained in
+     * <code>_dtdMarkupState</code>.
+     *
+     * @return True if the whole comment or PI was handled, or if markup is
+     *   neither; false if more input is needed
+     */
+    protected final boolean handleDTDCommentOrPI() throws XMLStreamException
+    {
+        while (_dtdMarkupState < DTD_MARKUP_COMMENT) {
+            if (_inputPtr >= _inputEnd) {
+                return false;
+            }
+            if (_dtdMarkupState == DTD_MARKUP_LT && _currentByte() == BYTE_QMARK) {
+                ++_inputPtr;
+                _textBuilder.append('?');
+                _dtdMarkupState = DTD_MARKUP_PI;
+                break;
+            }
+            final byte exp = (_dtdMarkupState == DTD_MARKUP_LT) ? BYTE_EXCL : BYTE_HYPHEN;
+            if (_currentByte() != exp) { // some other markup; char not consumed
+                _dtdMarkupState = DTD_MARKUP_NONE;
+                return true;
+            }
+            ++_inputPtr;
+            _textBuilder.append((char) exp);
+            ++_dtdMarkupState;
+        }
+        final boolean isPI = (_dtdMarkupState == DTD_MARKUP_PI);
+        if ((isPI ? parsePIData() : parseCommentContents()) == EVENT_INCOMPLETE) {
+            return false;
+        }
+        _inDtdDeclaration = false;
+        _dtdMarkupState = DTD_MARKUP_NONE;
+        _textBuilder.append(isPI ? "?>" : "-->");
+        return true;
+    }
+
+    /**
+     * Method for parsing contents of a stand-alone comment, resetting state
+     * if and when comment is completed.
+     */
+    protected final int finishCommentContents() throws XMLStreamException
+    {
+        final int result = parseCommentContents();
+        if (result == COMMENT) {
+            _state = STATE_DEFAULT;
+            _nextEvent = EVENT_INCOMPLETE;
+        }
+        return result;
+    }
+
+    /**
+     * Method for parsing data of a stand-alone processing instruction,
+     * resetting state if and when it is completed.
+     */
+    protected final int finishPIData() throws XMLStreamException
+    {
+        final int result = parsePIData();
+        if (result == PROCESSING_INSTRUCTION) {
+            _state = STATE_DEFAULT;
+            _nextEvent = EVENT_INCOMPLETE;
+        }
+        return result;
     }
 
     private final boolean parseDtdId(char[] outputBuffer, int outputPtr, boolean system) throws XMLStreamException
