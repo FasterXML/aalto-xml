@@ -17,6 +17,8 @@ Project: aalto-xml
  (fix contributed by Jiarun Z)
 #145: Quotes in DTD comments not handled correctly by async parser
  (also: in DTD processing instructions)
+#147: Async parser returns `EVENT_INCOMPLETE` indefinitely for truncated documents
+  after `endOfInput()`
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

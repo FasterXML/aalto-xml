@@ -820,6 +820,52 @@ public abstract class AsyncByteScanner
     @Override
     public final int nextFromProlog(boolean isProlog) throws XMLStreamException
     {
+        final int type = _nextFromProlog(isProlog);
+        if ((type != EVENT_INCOMPLETE) || !_isInputExhausted()) {
+            return type;
+        }
+        // Input may only end between tokens of epilog (possibly after lone CR);
+        // for prolog caller reports the problem
+        if (!isProlog && (_nextEvent != EVENT_INCOMPLETE || _state != STATE_DEFAULT)) {
+            reportInputProblem("Unexpected End-of-input"+ErrorConsts.SUFFIX_IN_EPILOG);
+        }
+        setStartLocation();
+        return TOKEN_EOI;
+    }
+
+    @Override
+    public final int nextFromTree() throws XMLStreamException
+    {
+        final int type = _nextFromTree();
+        // Never legal for input to end within tree: caller reports the problem
+        if ((type == EVENT_INCOMPLETE) && _isInputExhausted()) {
+            return TOKEN_EOI;
+        }
+        return type;
+    }
+
+    /**
+     * @return True if all input fed has been consumed, and there will not be any more:
+     *   if so, an incomplete event can never be completed
+     */
+    private final boolean _isInputExhausted() {
+        return _endOfInput && (_inputPtr >= _inputEnd);
+    }
+
+    /**
+     * Method that does actual parsing for {@link #nextFromTree}; returns
+     * <code>EVENT_INCOMPLETE</code> when running out of input, regardless of whether
+     * end of input has been indicated.
+     */
+    protected abstract int _nextFromTree() throws XMLStreamException;
+
+    /**
+     * Method that does actual parsing for {@link #nextFromProlog}; returns
+     * <code>EVENT_INCOMPLETE</code> when running out of input, regardless of whether
+     * end of input has been indicated (except for incomplete UTF-8 BOM, reported as error).
+     */
+    private final int _nextFromProlog(boolean isProlog) throws XMLStreamException
+    {
         // Had fully complete event? Need to reset state etc:
         if (_currToken != EVENT_INCOMPLETE) {
             // First: keep track of where event started
@@ -848,7 +894,7 @@ public abstract class AsyncByteScanner
                     return _currToken;
                 }
                 if (_inputPtr >= _inputEnd) {
-                    return _endOfInput ? TOKEN_EOI : _currToken;
+                    return _currToken;
                 }
                 // Ok: see if we have what looks like XML declaration; process:
                 if (_pendingInput != 0) { // already parsing (potential) XML declaration
@@ -886,10 +932,6 @@ public abstract class AsyncByteScanner
             }
             while (_state == STATE_DEFAULT) {
                 if (_inputPtr >= _inputEnd) { // no more input available
-                    if (_endOfInput) { // for good? That may be fine
-                        setStartLocation();
-                        return TOKEN_EOI;
-                    }
                     return _currToken;
                 }
                 byte b = _nextByte();
@@ -904,10 +946,6 @@ public abstract class AsyncByteScanner
                     || b == BYTE_LF || b == BYTE_TAB) {
                     // Prolog/epilog ws is to be skipped, not part of Infoset
                     if (!asyncSkipSpace()) { // ran out of input?
-                        if (_endOfInput) { // for good? That may be fine
-                            setStartLocation();
-                            return TOKEN_EOI;
-                        }
                         return _currToken;
                     }
                 } else {

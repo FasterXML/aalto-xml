@@ -981,7 +981,7 @@ public class AsyncByteArrayScanner
      */
 
     @Override
-    public int nextFromTree() throws XMLStreamException
+    protected int _nextFromTree() throws XMLStreamException
     {
         // Had a fully complete event? Need to reset state:
         if (_currToken != EVENT_INCOMPLETE) {
