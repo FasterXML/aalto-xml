@@ -84,7 +84,7 @@ Top-level classes in `com.fasterxml.aalto` are the async API surface: `AsyncXMLI
 
 Tests use JUnit 5 and live under `src/test/java` in several top-level packages (not all under `com.fasterxml`): `stream/`, `wstream/`, `async/`, `stax2/`, `in/`, `io/`, `util/`, plus `com/fasterxml/aalto/` (`evt/`, `sax/`). Surefire only runs classes named `*Test` or `Test*`. `manual/` holds reproducers to run by hand.
 
-Known-broken reproducers belong in a `failing/` package (none at the moment), which Surefire excludes. Don't "fix" them by deleting assertions; move them out once the underlying bug is fixed.
+Known-broken reproducers belong in a `failing/` package (currently for async parser), which Surefire excludes. Don't "fix" them by deleting assertions; move them out once the underlying bug is fixed.
 
 `base/BaseTestCase` is the shared test base class: extend it rather than rolling your own setup.
 

@@ -427,6 +427,7 @@ public final class ReaderScanner
          * end:
          */
         if (c == '>') { // fine, we are done
+            _textBuilder.resetWithEmpty(); // clear text of the preceding event
             _tokenIncomplete = false;
             return (_currToken = DTD);
         }
