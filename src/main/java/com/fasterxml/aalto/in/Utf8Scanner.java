@@ -702,14 +702,12 @@ public final class Utf8Scanner
             if (addSpace) {
                 if (outPtr >= outputBuffer.length) {
                     _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                    outPtr = 0;
                 }
                 outputBuffer[outPtr++] = ' ';
                 addSpace = false;
             }
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = (char) c;
         }
@@ -758,8 +756,7 @@ public final class Utf8Scanner
                 case XmlCharTypes.CT_MULTIBYTE_4:
                     c = decodeUtf8_4(c);
                     if (outPtr >= outputBuffer.length) {
-                        outputBuffer = _textBuilder.finishCurrentSegment();
-                        outPtr = 0;
+                        _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
                     }
                     // Let's add first part right away:
                     outputBuffer[outPtr++] = (char) (0xD800 | (c >> 10));
@@ -779,7 +776,6 @@ public final class Utf8Scanner
             
             if (outPtr >= outputBuffer.length) {
                 _nameBuffer = outputBuffer = DataUtil.growArrayBy(outputBuffer, outputBuffer.length);
-                outPtr = 0;
             }
             outputBuffer[outPtr++] = (char) c;
         }

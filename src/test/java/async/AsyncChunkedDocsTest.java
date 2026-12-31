@@ -382,6 +382,19 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
         }
     }
 
+    // [aalto-xml#158]
+    @Test
+    public void testNonAsciiSystemId() throws Exception
+    {
+        for (String id : new String[] { "\u00E9.dtd", "a/\u4567", "\uD83D\uDE00", "a\u00E9\u4567\uD83D\uDE00b" }) {
+            verifyDoctype("root SYSTEM '"+id+"'", "null|"+id+"|");
+            verifyDoctype("root PUBLIC 'pub' \""+id+"\" []", "pub|"+id+"|");
+        }
+        verifyEvents(ALL_MODES, "<?xml version='1.0' encoding='ISO-8859-1'?><!DOCTYPE root SYSTEM '\u00E9.dtd'><root/>"
+                .getBytes(StandardCharsets.ISO_8859_1),
+                "D[root|null|\u00E9.dtd|]<root></root>", "D[root]<root></root>");
+    }
+
     // Must not expose text of the preceding event
     @Test
     public void testDoctypeAfterComment() throws Exception

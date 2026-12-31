@@ -465,7 +465,71 @@ public abstract class AsyncByteScanner
     }
 
     protected void verifyAndSetSystemId() throws XMLStreamException {
-        _systemId = _textBuilder.contentsAsString();
+        _systemId = _decodeSystemId(_textBuilder.contentsAsString());
+    }
+
+    /**
+     * System id is first collected as undecoded bytes (one per character), since it
+     * can be split between input chunks at any point: so any multi-byte characters need
+     * to be decoded once all of it is available.
+     */
+    private String _decodeSystemId(String raw) throws XMLStreamException
+    {
+        final int[] TYPES = _charTypes.ATTR_CHARS;
+        final int len = raw.length();
+        int i = 0;
+
+        while (i < len && raw.charAt(i) <= 0x7F) {
+            ++i;
+        }
+        if (i == len) { // common case, all ASCII
+            return raw;
+        }
+        final StringBuilder sb = new StringBuilder(len).append(raw, 0, i);
+        while (i < len) {
+            int c = raw.charAt(i++);
+            if (c > 0x7F) {
+                int moreBytes = 0;
+                switch (TYPES[c]) {
+                case XmlCharTypes.CT_INVALID:
+                    c = handleInvalidXmlChar(c);
+                    break;
+                case XmlCharTypes.CT_MULTIBYTE_2:
+                    c &= 0x1F;
+                    moreBytes = 1;
+                    break;
+                case XmlCharTypes.CT_MULTIBYTE_3:
+                    c &= 0x0F;
+                    moreBytes = 2;
+                    break;
+                case XmlCharTypes.CT_MULTIBYTE_4:
+                    c &= 0x07;
+                    moreBytes = 3;
+                    break;
+                default: // regular single-byte character (Latin-1)
+                }
+                if (moreBytes > 0) {
+                    for (int end = i + moreBytes; i < end; ++i) {
+                        // If id ends too early, what follows is the closing quote
+                        int d = (i < len) ? raw.charAt(i) : _elemAttrQuote;
+                        if ((d & 0xC0) != 0x080) {
+                            reportInvalidOther(d);
+                        }
+                        c = (c << 6) | (d & 0x3F);
+                    }
+                    if (moreBytes == 3) {
+                        if (c < 0x10000 || c > MAX_UNICODE_CHAR) {
+                            reportInputProblem("Invalid 4-byte UTF-8 sequence: decoded value 0x"
+                                    +Integer.toHexString(c)+" outside of valid range (0x10000 - 0x10ffff)");
+                        }
+                    } else if ((c >= 0xD800 && c < 0xE000) || c >= 0xFFFE) {
+                        c = handleInvalidXmlChar(c);
+                    }
+                }
+            }
+            sb.appendCodePoint(c);
+        }
+        return sb.toString();
     }
 
     /*

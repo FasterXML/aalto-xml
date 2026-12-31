@@ -164,6 +164,21 @@ public class AsyncMalformedDocsTest extends AsyncChunkedTestBase
         }
     }
 
+    // [aalto-xml#158]
+    @Test
+    public void testInvalidUtf8InSystemId() throws Exception
+    {
+        final String xml = "<!DOCTYPE root SYSTEM 'a%'><root/>";
+        verifyFails(withBytes(xml, "\u00FF"), "Illegal XML character");
+        verifyFails(withBytes(xml, "\u00C3b"), "Invalid UTF-8 middle byte 0x62");
+        verifyFails(withBytes(xml, "\u00E4\u0095"), "Invalid UTF-8 middle byte 0x27"); // quote
+        verifyFails(withBytes(xml, "\u00EF\u00BF\u00BE"), "Illegal XML character"); // 0xFFFE
+        verifyFails(withBytes(xml, "\u00ED\u00A0\u0080"), "Illegal XML character"); // 0xD800
+        verifyFails(withBytes(xml, "\u00F0\u0080\u0080\u00BC"), "Invalid 4-byte UTF-8 sequence");
+        verifyFails(withBytes(xml, "\u00F4\u0090\u0080\u0080"), "Invalid 4-byte UTF-8 sequence");
+        verifyFails(withBytes("<?xml version='1.0' encoding='US-ASCII'?>"+xml, "\u00E9"), "Illegal XML character");
+    }
+
     // Replaces '%' with given bytes, each expressed as a character
     private static byte[] withBytes(String xml, String bytes) {
         return xml.replace("%", bytes).getBytes(StandardCharsets.ISO_8859_1);
