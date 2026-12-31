@@ -67,10 +67,7 @@ public class TestDTDSkimming extends base.BaseTestCase
                 "\n  <!-- doesn't -->\n  <!ENTITY foo \"<!-- not a comment\">\n  <!-- \"another' -->\n"
         };
         for (String subset : subsets) {
-            _doTestInternalSubset(null, false, subset);
-            _doTestInternalSubset(null, true, subset);
-            _doTestInternalSubset("UTF-8", false, subset);
-            _doTestInternalSubset("UTF-8", true, subset);
+            _doTestInternalSubsetAll(subset);
         }
     }
 
@@ -90,15 +87,16 @@ public class TestDTDSkimming extends base.BaseTestCase
         }
     }
 
-    // Input buffer is 4000 bytes/chars by default: ensure all parts get split
+    // Input buffer is 4000 bytes/chars by default: ensure content gets split at every
+    // position. Preceded by 37 characters, content itself has 40.
     @Test
     public void testDtdProcessingInstructionAtBufferBoundary() throws Exception
     {
         final StringBuilder padding = new StringBuilder();
-        while (padding.length() < 3900) {
+        while (padding.length() < 3920) {
             padding.append(' ');
         }
-        for (int i = 0; i < 100; ++i) {
+        for (int i = 0; i < 50; ++i) {
             _doTestInternalSubsetAll(padding + "<?pi ]> ' ??><!ELEMENT root ANY><?pi \"?>");
             padding.append(' ');
         }

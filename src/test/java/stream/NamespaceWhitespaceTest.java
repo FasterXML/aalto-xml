@@ -9,8 +9,6 @@ import javax.xml.stream.XMLStreamReader;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.aalto.stax.InputFactoryImpl;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -34,8 +32,8 @@ public class NamespaceWhitespaceTest extends base.BaseTestCase
     private void _verify(String value, String exp) throws Exception
     {
         final String xml = "<root xmlns='"+value+"' xmlns:ns='"+value+"' attr='"+value+"'/>";
-        _verify(new InputFactoryImpl().createXMLStreamReader(new StringReader(xml)), exp);
-        _verify(new InputFactoryImpl().createXMLStreamReader(
+        _verify(newInputFactory().createXMLStreamReader(new StringReader(xml)), exp);
+        _verify(newInputFactory().createXMLStreamReader(
                 new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), exp);
     }
 

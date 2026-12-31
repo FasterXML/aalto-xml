@@ -10,7 +10,6 @@ import javax.xml.stream.XMLStreamReader;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.aalto.UncheckedStreamException;
-import com.fasterxml.aalto.stax.InputFactoryImpl;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -21,8 +20,8 @@ public class InvalidCharInPITest extends base.BaseTestCase
     {
         for (String xml : new String[] { "<root><?pi a\u0001?></root>", "<!DOCTYPE root [<?pi a\u0001?>]><root/>" }) {
             for (boolean skip : new boolean[] { false, true }) {
-                _verifyFails(new InputFactoryImpl().createXMLStreamReader(new StringReader(xml)), skip);
-                _verifyFails(new InputFactoryImpl().createXMLStreamReader(
+                _verifyFails(newInputFactory().createXMLStreamReader(new StringReader(xml)), skip);
+                _verifyFails(newInputFactory().createXMLStreamReader(
                         new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), skip);
             }
         }

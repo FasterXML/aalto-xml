@@ -1606,9 +1606,8 @@ public final class ReaderScanner
                             }
                             continue main_loop;
                         }
-                        // Same for processing instructions
-                        if ((_inputPtr < _inputEnd || loadAndRetain(1))
-                                && _inputBuffer[_inputPtr] == '?') {
+                        // Same for processing instructions (check above loaded more input if necessary)
+                        if (_inputPtr < _inputEnd && _inputBuffer[_inputPtr] == '?') {
                             ++_inputPtr;
                             if (outputBuffer == null) {
                                 skipPI();
