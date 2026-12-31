@@ -272,6 +272,13 @@ public abstract class AsyncByteScanner
      */
     protected int _pendingInput = 0;
 
+    // Number of bytes of the optional initial UTF-8 BOM read; 3 once check is complete
+    // (whether or not there was a BOM)
+    private int _utf8BomBytes = 0;
+
+    // Whether document started with a UTF-8 BOM: if so, declared encoding must match
+    private boolean _hadUtf8Bom = false;
+
     /**
      * Flag that is sent when calling application indicates that there will
      * be no more input to parse.
@@ -428,6 +435,10 @@ public abstract class AsyncByteScanner
         if ((CharsetNames.CS_UTF8 != enc) && (CharsetNames.CS_US_ASCII != enc)
                 && (CharsetNames.CS_ISO_LATIN1 != enc)) {
             reportInputProblem("Unsupported encoding '"+enc+"': only UTF-8 and US-ASCII support by async parser");
+        }
+        // BOM is definite indication of UTF-8: must not switch to another encoding
+        if (_hadUtf8Bom && (CharsetNames.CS_UTF8 != enc)) {
+            reportInputProblem("Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
         }
         // 03-Apr-2018, tatu: Need to overwrite default (UTF-8) if declared otherwise.
         //    And besides changing configs need to force use of new symbol tables, too...
@@ -833,8 +844,11 @@ public abstract class AsyncByteScanner
         if (_nextEvent == EVENT_INCOMPLETE) { // nope
             // The very first thing: XML declaration handling
             if (_state == STATE_PROLOG_INITIAL) {
-                if (_inputPtr >= _inputEnd) {
+                if (_utf8BomBytes < 3 && !skipOptionalUtf8Bom()) {
                     return _currToken;
+                }
+                if (_inputPtr >= _inputEnd) {
+                    return _endOfInput ? TOKEN_EOI : _currToken;
                 }
                 // Ok: see if we have what looks like XML declaration; process:
                 if (_pendingInput != 0) { // already parsing (potential) XML declaration
@@ -940,6 +954,31 @@ public abstract class AsyncByteScanner
             return handleDTD();
         }
         return throwInternal(); // should never get here
+    }
+
+    private boolean skipOptionalUtf8Bom() throws XMLStreamException
+    {
+        while (_utf8BomBytes < 3) {
+            if (_inputPtr >= _inputEnd) {
+                if (_endOfInput && _utf8BomBytes > 0) {
+                    reportInputProblem("Incomplete UTF-8 byte order mark");
+                }
+                return false;
+            }
+            int expected = (_utf8BomBytes == 0) ? 0xEF : (_utf8BomBytes == 1) ? 0xBB : 0xBF;
+            if ((_currentByte() & 0xFF) != expected) {
+                if (_utf8BomBytes > 0) {
+                    reportInputProblem("Invalid UTF-8 byte order mark");
+                }
+                _utf8BomBytes = 3; // no BOM
+                return true;
+            }
+            ++_inputPtr;
+            ++_utf8BomBytes;
+        }
+        _hadUtf8Bom = true;
+        _rowStartOffset = _inputPtr; // BOM not included in column number
+        return true;
     }
 
     /**
