@@ -387,6 +387,7 @@ public abstract class StreamScanner
          * end:
          */
         if (b == BYTE_GT) { // fine, we are done
+            _textBuilder.resetWithEmpty(); // clear text of the preceding event
             _tokenIncomplete = false;
             return (_currToken = DTD);
         }
