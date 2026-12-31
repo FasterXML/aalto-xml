@@ -16,10 +16,7 @@ public class TestDTDSkimming extends base.BaseTestCase
     @Test
     public void testSimple() throws Exception
     {
-        _doTestSimple(null, false);
-        _doTestSimple(null, true);
-        _doTestSimple("UTF-8", false);
-        _doTestSimple("UTF-8", true);
+        _doTestInternalSubsetAll("<!--test-->");
     }
 
     @Test
@@ -133,12 +130,6 @@ public class TestDTDSkimming extends base.BaseTestCase
         assertEquals("root", sr.getLocalName());
         assertTokenType(END_DOCUMENT, sr.next());
         sr.close();
-    }
-
-    private void _doTestSimple(String encoding, boolean skip)
-        throws IOException, XMLStreamException
-    {
-        _doTestInternalSubset(encoding, skip, "<!--test-->");
     }
 
     private void _doTestInvalidDup(String encoding, boolean skip)
