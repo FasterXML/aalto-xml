@@ -23,13 +23,6 @@ Project: aalto-xml
   encoding
  (NOTE: such documents are now rejected, even if content is all ASCII)
 #150: Async parser rejects DOCTYPE with internal subset but no external identifier
-- Fix async parser decoding 4-byte UTF-8 characters in attribute values and namespace
-  URIs incorrectly, if split between input chunks
-- Fix async parser losing unexpanded entity reference if preceding text is skipped
-- Fix async parser failing on numeric character entities if lazy parsing is disabled
-- Fix async parser accepting DOCTYPE declaration after root element
-- Fix text of preceding event being exposed for DOCTYPE without internal subset
-  (all parsers) and processing instruction without data (async parser)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
