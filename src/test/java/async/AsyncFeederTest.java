@@ -92,14 +92,8 @@ public class AsyncFeederTest extends AsyncChunkedTestBase
         final byte[] doc = utf8(decl+"<root/>");
         forAll(ALL_MODES, (chunkSize, useBuffer, mode) -> {
             final AsyncXMLStreamReader<?> sr = createReader(useBuffer, mode);
-            int offset = 0;
-            while (sr.next() != START_DOCUMENT) {
-                int len = Math.min(chunkSize, doc.length - offset);
-                assertTrue(len > 0);
-                feed(sr, doc, offset, len);
-                offset += len;
-            }
-            final String desc = "chunk size: "+chunkSize+", buffer: "+useBuffer+", declaration: "+decl;
+            assertTokenType(START_DOCUMENT, new ChunkedInput(sr, doc, chunkSize).nextToken());
+            final String desc = desc(doc, chunkSize, useBuffer, mode);
             assertEquals(version, sr.getVersion(), desc);
             assertEquals(encoding, sr.getCharacterEncodingScheme(), desc);
             assertEquals(standaloneSet, sr.standaloneSet(), desc);

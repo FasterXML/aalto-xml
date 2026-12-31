@@ -15,6 +15,9 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
     // 2-, 3- and 4-byte UTF-8 characters
     private final static String MULTI = "\u00E9\u4567\uD83D\uDE00";
 
+    // Enough to require multiple text segments (first one being 500 characters)
+    private final static int LONG_TEXT = 4800;
+
     private final static Set<Mode> COALESCING = EnumSet.of(Mode.READ_COALESCING, Mode.SKIP_COALESCING);
     private final static Set<Mode> NON_COALESCING = EnumSet.complementOf(EnumSet.copyOf(COALESCING));
 
@@ -224,11 +227,11 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
     {
         for (int i = 0; i < 4; ++i) {
             String prefix = "abcd".substring(0, i);
-            String text = prefix + repeat("0123"+MULTI, 1000);
+            String text = prefix + repeatToLength("0123"+MULTI, LONG_TEXT);
             verifyText(text, text);
-            verifyText(prefix + repeat("\uD83D\uDE00", 3000), prefix + repeat("\uD83D\uDE00", 3000));
+            verifyText(prefix + repeatToLength("\uD83D\uDE00", LONG_TEXT), prefix + repeatToLength("\uD83D\uDE00", LONG_TEXT));
             verifyText(prefix + repeat("&#x1F600;", 1500), prefix + repeat("\uD83D\uDE00", 1500));
-            verifyText(prefix + repeat("]]", 3000), prefix + repeat("]]", 3000));
+            verifyText(prefix + repeatToLength("]]", LONG_TEXT), prefix + repeatToLength("]]", LONG_TEXT));
         }
     }
 
@@ -265,20 +268,15 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
         for (int i = 0; i < 4; ++i) {
             String prefix = "abcd".substring(0, i);
             for (String content : new String[] { "0123"+MULTI, "\uD83D\uDE00", "]]", "]]a" }) {
-                String text = prefix + repeat(content, 3000);
+                String text = prefix + repeatToLength(content, LONG_TEXT);
                 verifyCData(text, text);
             }
         }
     }
 
     private void verifyText(String text, String exp) throws Exception {
-        verifyText(ALL_MODES, text, exp);
-    }
-
-    private void verifyText(Set<Mode> modes, String text, String exp) throws Exception
-    {
-        verifyEvents(modes, utf8("<root>"+text+"</root>"), "<root>T["+exp+"]</root>", "<root>T[]</root>");
-        verifyEvents(modes, utf8("<root><a/>"+text+"<a/></root>"), "<root><a></a>T["+exp+"]<a></a></root>",
+        verifyEvents("<root>"+text+"</root>", "<root>T["+exp+"]</root>", "<root>T[]</root>");
+        verifyEvents("<root><a/>"+text+"<a/></root>", "<root><a></a>T["+exp+"]<a></a></root>",
                 "<root><a></a>T[]<a></a></root>");
     }
 
@@ -312,7 +310,7 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
         for (int i = 0; i < 4; ++i) {
             String prefix = "abcd".substring(0, i);
             for (String content : new String[] { "0123"+MULTI, "\uD83D\uDE00" }) {
-                String text = prefix + repeat(content, 3000);
+                String text = prefix + repeatToLength(content, LONG_TEXT);
                 verifyComment(text, text);
             }
         }
@@ -348,7 +346,7 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
         for (int i = 0; i < 4; ++i) {
             String prefix = "abcd".substring(0, i);
             for (String content : new String[] { "0123"+MULTI, "\uD83D\uDE00" }) {
-                String data = prefix + repeat(content, 3000);
+                String data = prefix + repeatToLength(content, LONG_TEXT);
                 verifyPI(" "+data, data);
             }
         }
@@ -370,8 +368,8 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
     @Test
     public void testDoctype() throws Exception
     {
+        verifyDoctype("root", "null|null|");
         for (String ws : new String[] { " ", "\t", "\n", "\r", "\r\n", " \r\n\t\r \n" }) {
-            verifyDoctype("root", "null|null|");
             verifyDoctype("root"+ws, "null|null|");
             verifyDoctype("root"+ws+"SYSTEM"+ws+"'sys'"+ws+"[]"+ws, "null|sys|");
             verifyDoctype("root"+ws+"PUBLIC"+ws+"\"pub\""+ws+"\"sys\""+ws+"[]"+ws, "pub|sys|");
@@ -403,7 +401,7 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
         }
         verifyDoctype("root SYSTEM 'sys' [\r%a;\r\n%b;\n]", "null|sys|\n%a;\n%b;\n");
         for (int i = 0; i < 4; ++i) {
-            String subset = "    ".substring(0, i) + repeat("<!--"+MULTI+"-->", 1000);
+            String subset = "    ".substring(0, i) + repeatToLength("<!--"+MULTI+"-->", LONG_TEXT);
             verifyDoctype("root SYSTEM 'sys' ["+subset+"]", "null|sys|"+subset);
         }
     }
@@ -432,6 +430,10 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
     // For documents with no textual content
     private void verifyRoot(String xml, String exp) throws Exception {
         verifyEvents(xml, exp, exp);
+    }
+
+    private static String repeatToLength(String str, int length) {
+        return repeat(str, length / str.length());
     }
 
     private static String repeat(String str, int count)

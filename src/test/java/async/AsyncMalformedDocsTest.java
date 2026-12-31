@@ -1,5 +1,6 @@
 package async;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -110,34 +111,21 @@ public class AsyncMalformedDocsTest extends AsyncChunkedTestBase
                 "<!--%--><root/>", "<?a %?><root/>", "<root><![CDATA[%]]></root>",
                 "<!DOCTYPE root SYSTEM 'a' [%]><root/>" }) {
             // Never valid as the first byte
-            verifyFails(withBytes(xml, 0xFF), "Illegal XML character");
-            verifyFails(withBytes(xml, 0x80), "Illegal XML character");
+            verifyFails(withBytes(xml, "\u00FF"), "Illegal XML character");
+            verifyFails(withBytes(xml, "\u0080"), "Illegal XML character");
             // Invalid second, third and fourth byte
-            verifyFails(withBytes(xml, 0xC3, 'a', 'b', 'c'), "Invalid UTF-8 middle byte 0x61");
-            verifyFails(withBytes(xml, 0xE4, 'a', 'b', 'c'), "Invalid UTF-8 middle byte 0x61");
-            verifyFails(withBytes(xml, 0xE4, 0x95, 'a', 'b'), "Invalid UTF-8 middle byte 0x61");
-            verifyFails(withBytes(xml, 0xF0, 'a', 'b', 'c'), "Invalid UTF-8 middle byte 0x61");
-            verifyFails(withBytes(xml, 0xF0, 0x9F, 'a', 'b'), "Invalid UTF-8 middle byte 0x61");
-            verifyFails(withBytes(xml, 0xF0, 0x9F, 0x98, 'a'), "Invalid UTF-8 middle byte 0x61");
+            verifyFails(withBytes(xml, "\u00C3abc"), "Invalid UTF-8 middle byte 0x61");
+            verifyFails(withBytes(xml, "\u00E4abc"), "Invalid UTF-8 middle byte 0x61");
+            verifyFails(withBytes(xml, "\u00E4\u0095ab"), "Invalid UTF-8 middle byte 0x61");
+            verifyFails(withBytes(xml, "\u00F0abc"), "Invalid UTF-8 middle byte 0x61");
+            verifyFails(withBytes(xml, "\u00F0\u009Fab"), "Invalid UTF-8 middle byte 0x61");
+            verifyFails(withBytes(xml, "\u00F0\u009F\u0098a"), "Invalid UTF-8 middle byte 0x61");
         }
     }
 
-    // Replaces '%' with given bytes
-    private static byte[] withBytes(String xml, int... bytes)
-    {
-        final int ix = xml.indexOf('%');
-        final byte[] result = new byte[xml.length() - 1 + bytes.length];
-        int ptr = 0;
-        for (byte b : utf8(xml.substring(0, ix))) {
-            result[ptr++] = b;
-        }
-        for (int b : bytes) {
-            result[ptr++] = (byte) b;
-        }
-        for (byte b : utf8(xml.substring(ix+1))) {
-            result[ptr++] = b;
-        }
-        return result;
+    // Replaces '%' with given bytes, each expressed as a character
+    private static byte[] withBytes(String xml, String bytes) {
+        return xml.replace("%", bytes).getBytes(StandardCharsets.ISO_8859_1);
     }
 
     @Test

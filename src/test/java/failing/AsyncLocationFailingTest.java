@@ -10,11 +10,8 @@ import javax.xml.stream.XMLStreamReader;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.aalto.AsyncXMLStreamReader;
-import com.fasterxml.aalto.stax.InputFactoryImpl;
 
 import async.AsyncChunkedTestBase;
-
-import static com.fasterxml.aalto.AsyncXMLStreamReader.EVENT_INCOMPLETE;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -61,7 +58,7 @@ public class AsyncLocationFailingTest extends AsyncChunkedTestBase
     private void verifyLocations(boolean slices) throws Exception
     {
         final StringBuilder exp = new StringBuilder();
-        final XMLStreamReader blocking = new InputFactoryImpl().createXMLStreamReader(new ByteArrayInputStream(DOC));
+        final XMLStreamReader blocking = newInputFactory().createXMLStreamReader(new ByteArrayInputStream(DOC));
         while (blocking.hasNext()) {
             if (blocking.next() == START_ELEMENT) {
                 appendLocation(exp, blocking);
@@ -72,26 +69,25 @@ public class AsyncLocationFailingTest extends AsyncChunkedTestBase
         forAll(ALL_MODES, (chunkSize, useBuffer, mode) -> {
             final AsyncXMLStreamReader<?> sr = createReader(useBuffer, mode);
             final StringBuilder sb = new StringBuilder();
-            int offset = 0;
+            final ChunkedInput input = new ChunkedInput(sr, DOC, chunkSize) {
+                @Override
+                protected void feedChunk(byte[] xml, int offset, int len) throws XMLStreamException
+                {
+                    if (slices) {
+                        super.feedChunk(xml, offset, len);
+                    } else {
+                        super.feedChunk(Arrays.copyOfRange(xml, offset, offset+len), 0, len);
+                    }
+                }
+            };
             int type;
 
-            while ((type = sr.next()) != END_DOCUMENT) {
-                if (type == EVENT_INCOMPLETE) {
-                    int len = Math.min(chunkSize, DOC.length - offset);
-                    if (len == 0) {
-                        sr.getInputFeeder().endOfInput();
-                    } else if (slices) {
-                        feed(sr, DOC, offset, len);
-                    } else {
-                        feed(sr, Arrays.copyOfRange(DOC, offset, offset+len), 0, len);
-                    }
-                    offset += len;
-                } else if (type == START_ELEMENT) {
+            while ((type = input.nextToken()) != END_DOCUMENT) {
+                if (type == START_ELEMENT) {
                     appendLocation(sb, sr);
                 }
             }
-            assertEquals(exp.toString(), sb.toString(),
-                    "chunk size: "+chunkSize+", buffer: "+useBuffer+", mode: "+mode);
+            assertEquals(exp.toString(), sb.toString(), () -> desc(DOC, chunkSize, useBuffer, mode));
         });
     }
 

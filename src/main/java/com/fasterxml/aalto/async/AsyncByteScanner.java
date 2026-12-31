@@ -1550,15 +1550,10 @@ public abstract class AsyncByteScanner
                 }
                 {
                     byte b = _nextByte();
-                    if (b == BYTE_GT) {
-                        return finishDTDWithoutSubset();
-                    }
-                    if (b == BYTE_LBRACKET) { // internal subset without external id
-                        _state = STATE_DTD_INT_SUBSET;
-                        if (!handleDTDInternalSubset(true)) {
-                            return EVENT_INCOMPLETE;
-                        }
-                        _state = STATE_DTD_EXPECT_CLOSING_GT;
+                    // No external id? If so, rest is handled the same way as after one
+                    if (b == BYTE_GT || b == BYTE_LBRACKET) {
+                        --_inputPtr; // safe, was just read from the current buffer
+                        _state = STATE_DTD_AFTER_SYSTEM_ID;
                         continue main_loop;
                     }
                     PName name;

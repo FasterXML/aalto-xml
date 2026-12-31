@@ -2582,8 +2582,9 @@ public class AsyncByteBufferScanner
      * characters are not to be handled (not pending input
      * is to be added).
      *
-     * @return True, if skipping ending with an unexpanded
-     *   entity; false if not
+     * @return True if end of the text segment was reached (if due to an unexpanded
+     *   entity, <code>_nextEvent</code> is set to <code>ENTITY_REFERENCE</code>);
+     *   false if more input is needed
      */
     @Override
     protected boolean skipCharacters()
@@ -3449,7 +3450,6 @@ public class AsyncByteBufferScanner
     protected boolean handleNsDecl() throws XMLStreamException
     {
         final int[] TYPES = _charTypes.ATTR_CHARS;
-        char[] attrBuffer = _nameBuffer;
         final int quoteChar = (int) _elemAttrQuote;
 
         // First; any pending input?
@@ -3459,6 +3459,8 @@ public class AsyncByteBufferScanner
             }
             _pendingInput = 0;
         }
+        // NOTE: only access now, may have been replaced when handling pending input
+        char[] attrBuffer = _nameBuffer;
         
         value_loop:
         while (true) {

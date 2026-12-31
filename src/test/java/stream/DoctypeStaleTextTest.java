@@ -9,8 +9,6 @@ import javax.xml.stream.XMLStreamReader;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.aalto.stax.InputFactoryImpl;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -22,13 +20,13 @@ public class DoctypeStaleTextTest extends base.BaseTestCase
 
     @Test
     public void testWithBytes() throws Exception {
-        _verify(new InputFactoryImpl().createXMLStreamReader(
+        _verify(newInputFactory().createXMLStreamReader(
                 new ByteArrayInputStream(XML.getBytes(StandardCharsets.UTF_8))));
     }
 
     @Test
     public void testWithReader() throws Exception {
-        _verify(new InputFactoryImpl().createXMLStreamReader(new StringReader(XML)));
+        _verify(newInputFactory().createXMLStreamReader(new StringReader(XML)));
     }
 
     private void _verify(XMLStreamReader sr) throws XMLStreamException

@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
 
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -39,6 +40,9 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
 {
     private final static int[] CHUNK_SIZES = { 1, 2, 3, 4, 5, 6, 7, 11, 64, Integer.MAX_VALUE };
 
+    // Length from which content is expected to not fit in initial buffers
+    private final static int LONG_DOCUMENT = 1000;
+
     protected enum Mode {
         READ, READ_COALESCING, READ_EAGER, SKIP, SKIP_COALESCING;
 
@@ -48,6 +52,44 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
 
     protected interface Check {
         void run(int chunkSize, boolean useBuffer, Mode mode) throws Exception;
+    }
+
+    /**
+     * Helper for reading events, feeding input in chunks of given size as necessary
+     */
+    protected static class ChunkedInput
+    {
+        private final AsyncXMLStreamReader<?> _reader;
+        private final byte[] _xml;
+        private final int _chunkSize;
+        private int _offset;
+
+        public ChunkedInput(AsyncXMLStreamReader<?> sr, byte[] xml, int chunkSize) {
+            _reader = sr;
+            _xml = xml;
+            _chunkSize = chunkSize;
+        }
+
+        // Never returns EVENT_INCOMPLETE
+        public int nextToken() throws XMLStreamException
+        {
+            int type;
+            while ((type = _reader.next()) == EVENT_INCOMPLETE) {
+                assertTrue(_reader.getInputFeeder().needMoreInput(), "Got EVENT_INCOMPLETE, can not feed more input");
+                final int len = Math.min(_chunkSize, _xml.length - _offset);
+                if (len == 0) {
+                    _reader.getInputFeeder().endOfInput();
+                } else {
+                    feedChunk(_xml, _offset, len);
+                    _offset += len;
+                }
+            }
+            return type;
+        }
+
+        protected void feedChunk(byte[] xml, int offset, int len) throws XMLStreamException {
+            feed(_reader, xml, offset, len);
+        }
     }
 
     protected final static Set<Mode> ALL_MODES = EnumSet.allOf(Mode.class);
@@ -70,14 +112,14 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
     protected void verifyEvents(Set<Mode> modes, byte[] xml, String expRead, String expSkip) throws Exception
     {
         forAll(modes, (chunkSize, useBuffer, mode) -> {
-            final String desc = desc(xml, chunkSize, useBuffer, mode);
             String actual;
             try {
-                actual = parse(xml, chunkSize, useBuffer, mode);
+                actual = (xml.length < LONG_DOCUMENT) ? parse(xml, chunkSize, useBuffer, mode)
+                        : parseWithNewBuffers(xml, chunkSize, useBuffer, mode);
             } catch (Exception e) {
-                throw new AssertionError("Failed to parse, "+desc+": "+e, e);
+                throw new AssertionError("Failed to parse, "+desc(xml, chunkSize, useBuffer, mode)+": "+e, e);
             }
-            assertEquals(mode.skips() ? expSkip : expRead, actual, desc);
+            assertEquals(mode.skips() ? expSkip : expRead, actual, () -> desc(xml, chunkSize, useBuffer, mode));
         });
     }
 
@@ -96,16 +138,16 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
     protected void verifyFails(Set<Mode> modes, byte[] xml, String expMsg) throws Exception
     {
         forAll(modes, (chunkSize, useBuffer, mode) -> {
-            final String desc = desc(xml, chunkSize, useBuffer, mode);
             XMLStreamException e = assertThrows(XMLStreamException.class, () -> {
                 try {
                     parse(xml, chunkSize, useBuffer, mode);
                 } catch (UncheckedStreamException e2) { // from "getText()", if lazily parsed
                     throw e2.getCause();
                 }
-            }, desc);
+            }, () -> desc(xml, chunkSize, useBuffer, mode));
             assertTrue(String.valueOf(e.getMessage()).contains(expMsg),
-                    () -> "Expected message with '"+expMsg+"', got '"+e.getMessage()+"'; "+desc);
+                    () -> "Expected message with '"+expMsg+"', got '"+e.getMessage()+"'; "
+                            +desc(xml, chunkSize, useBuffer, mode));
         });
     }
 
@@ -121,22 +163,10 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
 
         forAll(ALL_MODES, (chunkSize, useBuffer, mode) -> {
             final AsyncXMLStreamReader<?> sr = createReader(useBuffer, mode);
-            int offset = 0;
-            int type;
-
-            while ((type = sr.next()) != END_DOCUMENT) {
-                if (type == EVENT_INCOMPLETE) {
-                    final int len = Math.min(chunkSize, xml.length - offset);
-                    if (len == 0) {
-                        sr.getInputFeeder().endOfInput();
-                    } else {
-                        feed(sr, xml, offset, len);
-                        offset += len;
-                    }
-                }
-            }
+            final ChunkedInput input = new ChunkedInput(sr, xml, chunkSize);
+            while (input.nextToken() != END_DOCUMENT) { }
             assertEquals(expLine, sr.getLocationInfo().getCurrentLocation().getLineNumber(),
-                    desc(xml, chunkSize, useBuffer, mode));
+                    () -> desc(xml, chunkSize, useBuffer, mode));
         });
     }
 
@@ -162,26 +192,24 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
         }
     }
 
-    protected String parse(byte[] xml, int chunkSize, boolean useBuffer, Mode mode) throws XMLStreamException
+    // Buffers are recycled using a `ThreadLocal`, and retain their size: so to have
+    // buffers fill up need to use a new thread
+    private String parseWithNewBuffers(byte[] xml, int chunkSize, boolean useBuffer, Mode mode) throws Exception
+    {
+        final FutureTask<String> task = new FutureTask<>(() -> parse(xml, chunkSize, useBuffer, mode));
+        new Thread(task).start();
+        return task.get();
+    }
+
+    private String parse(byte[] xml, int chunkSize, boolean useBuffer, Mode mode) throws XMLStreamException
     {
         final AsyncXMLStreamReader<?> sr = createReader(useBuffer, mode);
         final StringBuilder sb = new StringBuilder();
-        int offset = 0;
+        final ChunkedInput input = new ChunkedInput(sr, xml, chunkSize);
         int openText = 0; // type of the text event for which closing bracket is yet to be added
         int type;
 
-        while ((type = sr.next()) != END_DOCUMENT) {
-            if (type == EVENT_INCOMPLETE) {
-                assertTrue(sr.getInputFeeder().needMoreInput(), "Got EVENT_INCOMPLETE, can not feed more input");
-                final int len = Math.min(chunkSize, xml.length - offset);
-                if (len == 0) {
-                    sr.getInputFeeder().endOfInput();
-                } else {
-                    feed(sr, xml, offset, len);
-                    offset += len;
-                }
-                continue;
-            }
+        while ((type = input.nextToken()) != END_DOCUMENT) {
             if (type != openText) {
                 if (openText != 0) {
                     sb.append(']');
@@ -271,7 +299,7 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
         return str == null || str.isEmpty();
     }
 
-    private static String desc(byte[] xml, int chunkSize, boolean useBuffer, Mode mode)
+    protected static String desc(byte[] xml, int chunkSize, boolean useBuffer, Mode mode)
     {
         String doc = new String(xml, StandardCharsets.UTF_8);
         if (doc.length() > 200) {
