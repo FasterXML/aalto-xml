@@ -1,7 +1,5 @@
 package async;
 
-import java.nio.ByteBuffer;
-
 import javax.xml.stream.XMLStreamException;
 
 import com.fasterxml.aalto.AsyncByteArrayFeeder;
@@ -18,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class TestXmlDeclaration extends AsyncTestBase
 {
-    private final int[] CHUNK_SIZES = new int[] { 1, 2, 3, 5, 9, 33 };
+    private final int[] CHUNK_SIZES = new int[] { 1, 2, 3, 5, 9, 33, 128 };
 
     @Test
     public void testUtf8BomWithoutDeclaration() throws Exception
@@ -37,7 +35,7 @@ public class TestXmlDeclaration extends AsyncTestBase
     public void testUtf8BomOnlyAtStart() throws Exception
     {
         final AsyncXMLInputFactory f = new InputFactoryImpl();
-        for (int chunkSize : new int[] { 1, 2, 3, 128 }) {
+        for (int chunkSize : CHUNK_SIZES) {
             AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
             _verifyBomInText(new AsyncReaderWrapperForByteArray(srArray, chunkSize, "\uFEFF<root>\uFEFF</root>"));
             srArray.close();
@@ -63,25 +61,27 @@ public class TestXmlDeclaration extends AsyncTestBase
     {
         final AsyncXMLInputFactory f = new InputFactoryImpl();
         byte[] bytes = { (byte) 0xEF, (byte) 0xBB };
-        AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
-        srArray.getInputFeeder().feedInput(bytes, 0, bytes.length);
-        assertTokenType(EVENT_INCOMPLETE, srArray.next());
-        srArray.getInputFeeder().endOfInput();
-        assertThrows(XMLStreamException.class, srArray::next);
-        srArray.close();
+        for (int chunkSize : CHUNK_SIZES) {
+            AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
+            _verifyIncompleteBom(new AsyncReaderWrapperForByteArray(srArray, chunkSize, bytes));
+            srArray.close();
 
-        AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
-        srBuffer.getInputFeeder().feedInput(ByteBuffer.wrap(bytes));
-        assertTokenType(EVENT_INCOMPLETE, srBuffer.next());
-        srBuffer.getInputFeeder().endOfInput();
-        assertThrows(XMLStreamException.class, srBuffer::next);
-        srBuffer.close();
+            AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
+            _verifyIncompleteBom(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, bytes));
+            srBuffer.close();
+        }
+    }
+
+    private void _verifyIncompleteBom(AsyncReaderWrapper reader)
+    {
+        XMLStreamException e = assertThrows(XMLStreamException.class, reader::nextToken);
+        verifyException(e, "Incomplete UTF-8 byte order mark");
     }
 
     private void _testUtf8Bom(String xml, boolean declaration) throws Exception
     {
         final AsyncXMLInputFactory f = new InputFactoryImpl();
-        for (int chunkSize : new int[] { 1, 2, 3, 5, 9, 33, 128 }) {
+        for (int chunkSize : CHUNK_SIZES) {
             AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
             _verifyUtf8Bom(srArray, new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml), declaration);
             srArray.close();

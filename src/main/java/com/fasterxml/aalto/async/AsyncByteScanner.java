@@ -272,7 +272,8 @@ public abstract class AsyncByteScanner
      */
     protected int _pendingInput = 0;
 
-    // Number of bytes of the optional initial UTF-8 BOM read; -1 once checked.
+    // Number of bytes of the optional initial UTF-8 BOM read; 3 once check is complete
+    // (whether or not there was a BOM)
     private int _utf8BomBytes = 0;
 
     /**
@@ -836,7 +837,7 @@ public abstract class AsyncByteScanner
         if (_nextEvent == EVENT_INCOMPLETE) { // nope
             // The very first thing: XML declaration handling
             if (_state == STATE_PROLOG_INITIAL) {
-                if (_utf8BomBytes >= 0 && !skipOptionalUtf8Bom()) {
+                if (_utf8BomBytes < 3 && !skipOptionalUtf8Bom()) {
                     return _currToken;
                 }
                 if (_inputPtr >= _inputEnd) {
@@ -957,20 +958,18 @@ public abstract class AsyncByteScanner
                 }
                 return false;
             }
-            int b = _currentByte() & 0xFF;
-            if (_utf8BomBytes == 0 && b != 0xEF) {
-                _utf8BomBytes = -1;
-                return true;
-            }
             int expected = (_utf8BomBytes == 0) ? 0xEF : (_utf8BomBytes == 1) ? 0xBB : 0xBF;
-            if (b != expected) {
-                reportInputProblem("Invalid UTF-8 byte order mark");
+            if ((_currentByte() & 0xFF) != expected) {
+                if (_utf8BomBytes > 0) {
+                    reportInputProblem("Invalid UTF-8 byte order mark");
+                }
+                _utf8BomBytes = 3; // no BOM
+                return true;
             }
             ++_inputPtr;
             ++_utf8BomBytes;
         }
-        _rowStartOffset += 3;
-        _utf8BomBytes = -1;
+        _rowStartOffset = _inputPtr; // BOM not included in column number
         return true;
     }
 
