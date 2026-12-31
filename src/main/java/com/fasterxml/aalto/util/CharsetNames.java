@@ -173,6 +173,10 @@ public final class CharsetNames
                 break;
             case 'n': // csUnicodeXxx, 
             case 'N':
+                // [aalto-xml#148]: legacy alias, supported by JDK
+                if (equalEncodings(csName, "unicode-1-1-utf-8")) {
+                    return CS_UTF8;
+                }
                 if (gotCsPrefix) {
                     if (equalEncodings(csName, "Unicode")) {
                         return CS_UTF16; // need BOM
