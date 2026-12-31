@@ -395,6 +395,15 @@ public class AsyncChunkedDocsTest extends AsyncChunkedTestBase
                 "D[root|null|\u00E9.dtd|]<root></root>", "D[root]<root></root>");
     }
 
+    // [aalto-xml#158]
+    @Test
+    public void testLinefeedsInSystemId() throws Exception
+    {
+        verifyDoctype("root SYSTEM 'a\nb\rc\r\nd\r\r\n\n\te\r'", "null|a\nb\nc\nd\n\n\n\te\n|");
+        // other characters with special handling in attribute values, but not here
+        verifyDoctype("root SYSTEM 'a&b;<\"'", "null|a&b;<\"|");
+    }
+
     // Must not expose text of the preceding event
     @Test
     public void testDoctypeAfterComment() throws Exception

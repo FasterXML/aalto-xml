@@ -179,6 +179,15 @@ public class AsyncMalformedDocsTest extends AsyncChunkedTestBase
         verifyFails(withBytes("<?xml version='1.0' encoding='US-ASCII'?>"+xml, "\u00E9"), "Illegal XML character");
     }
 
+    // [aalto-xml#158]
+    @Test
+    public void testControlCharsInSystemId() throws Exception
+    {
+        verifyFails("<!DOCTYPE root SYSTEM 'a\u0001b'><root/>", "Illegal XML character");
+        verifyFails("<!DOCTYPE root PUBLIC 'pub' '\u001F'><root/>", "Illegal XML character");
+        verifyFails("<!DOCTYPE root SYSTEM 'a\u0000'><root/>", "Illegal character (NULL");
+    }
+
     // Replaces '%' with given bytes, each expressed as a character
     private static byte[] withBytes(String xml, String bytes) {
         return xml.replace("%", bytes).getBytes(StandardCharsets.ISO_8859_1);

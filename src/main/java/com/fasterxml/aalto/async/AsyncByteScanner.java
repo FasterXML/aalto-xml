@@ -470,61 +470,43 @@ public abstract class AsyncByteScanner
 
     /**
      * System id is first collected as undecoded bytes (one per character), since it
-     * can be split between input chunks at any point: so any multi-byte characters need
-     * to be decoded once all of it is available.
+     * can be split between input chunks at any point: so decoding, validation and
+     * linefeed normalization are done once all of it is available.
      */
     private String _decodeSystemId(String raw) throws XMLStreamException
     {
         final int[] TYPES = _charTypes.ATTR_CHARS;
         final int len = raw.length();
-        int i = 0;
+        final StringBuilder sb = new StringBuilder(len);
 
-        while (i < len && raw.charAt(i) <= 0x7F) {
-            ++i;
-        }
-        if (i == len) { // common case, all ASCII
-            return raw;
-        }
-        final StringBuilder sb = new StringBuilder(len).append(raw, 0, i);
-        while (i < len) {
+        for (int i = 0; i < len; ) {
             int c = raw.charAt(i++);
-            if (c > 0x7F) {
-                int moreBytes = 0;
-                switch (TYPES[c]) {
-                case XmlCharTypes.CT_INVALID:
-                    c = handleInvalidXmlChar(c);
-                    break;
-                case XmlCharTypes.CT_MULTIBYTE_2:
-                    c &= 0x1F;
-                    moreBytes = 1;
-                    break;
-                case XmlCharTypes.CT_MULTIBYTE_3:
-                    c &= 0x0F;
-                    moreBytes = 2;
-                    break;
-                case XmlCharTypes.CT_MULTIBYTE_4:
-                    c &= 0x07;
-                    moreBytes = 3;
-                    break;
-                default: // regular single-byte character (Latin-1)
+            final int type = TYPES[c];
+            if (type == XmlCharTypes.CT_INVALID) {
+                c = handleInvalidXmlChar(c);
+            } else if (type == XmlCharTypes.CT_WS_CR) { // "\r" and "\r\n" both become "\n"
+                if (i < len && raw.charAt(i) == '\n') {
+                    ++i;
                 }
-                if (moreBytes > 0) {
-                    for (int end = i + moreBytes; i < end; ++i) {
-                        // If id ends too early, what follows is the closing quote
-                        int d = (i < len) ? raw.charAt(i) : _elemAttrQuote;
-                        if ((d & 0xC0) != 0x080) {
-                            reportInvalidOther(d);
-                        }
-                        c = (c << 6) | (d & 0x3F);
+                c = '\n';
+            } else if (c > 0x7F && type != XmlCharTypes.CT_OK) { // multi-byte UTF-8 character
+                final int moreBytes = (c >= 0xF0) ? 3 : ((c >= 0xE0) ? 2 : 1);
+                c &= (0x3F >> moreBytes);
+                for (int end = i + moreBytes; i < end; ++i) {
+                    // If id ends too early, what follows is the closing quote
+                    int d = (i < len) ? raw.charAt(i) : _elemAttrQuote;
+                    if ((d & 0xC0) != 0x080) {
+                        reportInvalidOther(d);
                     }
-                    if (moreBytes == 3) {
-                        if (c < 0x10000 || c > MAX_UNICODE_CHAR) {
-                            reportInputProblem("Invalid 4-byte UTF-8 sequence: decoded value 0x"
-                                    +Integer.toHexString(c)+" outside of valid range (0x10000 - 0x10ffff)");
-                        }
-                    } else if ((c >= 0xD800 && c < 0xE000) || c >= 0xFFFE) {
-                        c = handleInvalidXmlChar(c);
+                    c = (c << 6) | (d & 0x3F);
+                }
+                if (moreBytes == 3) {
+                    if (c < 0x10000 || c > MAX_UNICODE_CHAR) {
+                        reportInputProblem("Invalid 4-byte UTF-8 sequence: decoded value 0x"
+                                +Integer.toHexString(c)+" outside of valid range (0x10000 - 0x10ffff)");
                     }
+                } else if ((c >= 0xD800 && c < 0xE000) || c >= 0xFFFE) {
+                    c = handleInvalidXmlChar(c);
                 }
             }
             sb.appendCodePoint(c);
