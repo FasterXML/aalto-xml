@@ -179,7 +179,11 @@ public final class ByteSourceBootstrapper
         // And finally, if all else fails, we'll also fall back to
         // using JDK-provided decoders and ReaderScanner:
         InputStream in = _in;
-        if (_inputPtr < _inputLen) {
+        if (in == null) {
+            // [aalto-xml#153] Only the remaining slice is input, and the
+            // caller owns the array: never hand it to MergedStream for recycling.
+            in = new ByteArrayInputStream(_inputBuffer, _inputPtr, _inputLen - _inputPtr);
+        } else if (_inputPtr < _inputLen) {
             in = new MergedStream(_config, in, _inputBuffer, _inputPtr, _inputLen); // lgtm [java/input-resource-leak]
         }
         if (normEnc == CharsetNames.CS_UTF16) {

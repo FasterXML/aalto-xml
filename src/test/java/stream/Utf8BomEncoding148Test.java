@@ -55,15 +55,13 @@ public class Utf8BomEncoding148Test extends base.BaseTestCase
     }
 
     // Check must not affect documents with other BOMs, or without one.
-    // NOTE: only `InputStream` input as byte array sources fail for encodings that
-    // need `ReaderScanner` (unrelated to BOM handling)
     @Test
     public void testNonUtf8Documents() throws Exception
     {
-        _verifyText(true, _doc("", "ISO-8859-1", "\u00E9", StandardCharsets.ISO_8859_1));
-        _verifyText(true, _doc("", "windows-1252", "\u00E9", Charset.forName("windows-1252")));
-        _verifyText(true, _doc(BOM, "UTF-16", "\u00E9", StandardCharsets.UTF_16BE));
-        _verifyText(true, _doc(BOM, "UTF-16", "\u00E9", StandardCharsets.UTF_16LE));
+        _verifyText(_doc("", "ISO-8859-1", "\u00E9", StandardCharsets.ISO_8859_1));
+        _verifyText(_doc("", "windows-1252", "\u00E9", Charset.forName("windows-1252")));
+        _verifyText(_doc(BOM, "UTF-16", "\u00E9", StandardCharsets.UTF_16BE));
+        _verifyText(_doc(BOM, "UTF-16", "\u00E9", StandardCharsets.UTF_16LE));
     }
 
     private void _verifyText(byte[] doc) throws Exception
