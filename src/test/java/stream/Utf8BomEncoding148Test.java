@@ -45,7 +45,8 @@ public class Utf8BomEncoding148Test extends base.BaseTestCase
     @Test
     public void testMatchingEncoding() throws Exception
     {
-        for (String enc : new String[] { "UTF-8", "utf-8", "UTF8" }) {
+        // Last one is a legacy alias JDK supports
+        for (String enc : new String[] { "UTF-8", "utf-8", "UTF8", "unicode-1-1-utf-8" }) {
             _verifyText(_doc(BOM, enc, "\u00E9", StandardCharsets.UTF_8));
         }
         // and with no declared encoding, or no declaration at all
