@@ -78,6 +78,30 @@ public class TestXmlDeclaration extends AsyncTestBase
         verifyException(e, "Incomplete UTF-8 byte order mark");
     }
 
+    @Test
+    public void testUtf8BomWithConflictingEncoding() throws Exception
+    {
+        final AsyncXMLInputFactory f = new InputFactoryImpl();
+        for (String enc : new String[] { "ISO-8859-1", "US-ASCII" }) {
+            final String xml = "\uFEFF<?xml version='1.0' encoding='"+enc+"'?><root>\u00E9</root>";
+            for (int chunkSize : CHUNK_SIZES) {
+                AsyncXMLStreamReader<AsyncByteArrayFeeder> srArray = f.createAsyncForByteArray();
+                _verifyConflictingEncoding(new AsyncReaderWrapperForByteArray(srArray, chunkSize, xml), enc);
+                srArray.close();
+
+                AsyncXMLStreamReader<AsyncByteBufferFeeder> srBuffer = f.createAsyncForByteBuffer();
+                _verifyConflictingEncoding(new AsyncReaderWrapperForByteBuffer(srBuffer, chunkSize, xml), enc);
+                srBuffer.close();
+            }
+        }
+    }
+
+    private void _verifyConflictingEncoding(AsyncReaderWrapper reader, String enc)
+    {
+        XMLStreamException e = assertThrows(XMLStreamException.class, reader::nextToken);
+        verifyException(e, "Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
+    }
+
     private void _testUtf8Bom(String xml, boolean declaration) throws Exception
     {
         final AsyncXMLInputFactory f = new InputFactoryImpl();

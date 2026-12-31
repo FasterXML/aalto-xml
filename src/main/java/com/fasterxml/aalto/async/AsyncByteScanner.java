@@ -276,6 +276,9 @@ public abstract class AsyncByteScanner
     // (whether or not there was a BOM)
     private int _utf8BomBytes = 0;
 
+    // Whether document started with a UTF-8 BOM: if so, declared encoding must match
+    private boolean _hadUtf8Bom = false;
+
     /**
      * Flag that is sent when calling application indicates that there will
      * be no more input to parse.
@@ -432,6 +435,10 @@ public abstract class AsyncByteScanner
         if ((CharsetNames.CS_UTF8 != enc) && (CharsetNames.CS_US_ASCII != enc)
                 && (CharsetNames.CS_ISO_LATIN1 != enc)) {
             reportInputProblem("Unsupported encoding '"+enc+"': only UTF-8 and US-ASCII support by async parser");
+        }
+        // BOM is definite indication of UTF-8: must not switch to another encoding
+        if (_hadUtf8Bom && (CharsetNames.CS_UTF8 != enc)) {
+            reportInputProblem("Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
         }
         // 03-Apr-2018, tatu: Need to overwrite default (UTF-8) if declared otherwise.
         //    And besides changing configs need to force use of new symbol tables, too...
@@ -969,6 +976,7 @@ public abstract class AsyncByteScanner
             ++_inputPtr;
             ++_utf8BomBytes;
         }
+        _hadUtf8Bom = true;
         _rowStartOffset = _inputPtr; // BOM not included in column number
         return true;
     }
