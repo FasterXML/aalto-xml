@@ -74,11 +74,49 @@ public class TestDTDSkimming extends base.BaseTestCase
         }
     }
 
+    // Like comments, processing instructions may contain quotes and markup delimiters
+    @Test
+    public void testDtdProcessingInstructions() throws Exception
+    {
+        final String[] subsets = new String[] {
+                "<?pi doesn't?>",
+                "\n  <?pi \"unclosed double quote ?>\n",
+                "\n  <?pi a > b ] 'single' \"double\" ]> ? ??>\n",
+                "<?pi?><?pi ?><?pi <!-- ?><!-- <?pi ' -->",
+                "<?pi \u00E9\u4567\uD83D\uDE00 '?><!ENTITY foo \"<?not 'a pi\">\n<?pi another'?>\n"
+        };
+        for (String subset : subsets) {
+            _doTestInternalSubsetAll(subset);
+        }
+    }
+
+    // Input buffer is 4000 bytes/chars by default: ensure all parts get split
+    @Test
+    public void testDtdProcessingInstructionAtBufferBoundary() throws Exception
+    {
+        final StringBuilder padding = new StringBuilder();
+        while (padding.length() < 3900) {
+            padding.append(' ');
+        }
+        for (int i = 0; i < 100; ++i) {
+            _doTestInternalSubsetAll(padding + "<?pi ]> ' ??><!ELEMENT root ANY><?pi \"?>");
+            padding.append(' ');
+        }
+    }
+
     /*
     /**********************************************************************
     /* Helper methods
     /**********************************************************************
      */
+
+    private void _doTestInternalSubsetAll(String subset) throws IOException, XMLStreamException
+    {
+        _doTestInternalSubset(null, false, subset);
+        _doTestInternalSubset(null, true, subset);
+        _doTestInternalSubset("UTF-8", false, subset);
+        _doTestInternalSubset("UTF-8", true, subset);
+    }
 
     private void _doTestInternalSubset(String encoding, boolean skip, String internalSubset)
         throws IOException, XMLStreamException
