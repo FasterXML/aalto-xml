@@ -409,6 +409,11 @@ public final class ByteSourceBootstrapper
         } else if (enc == CharsetNames.CS_UTF32BE) {
             verifyEncoding(enc, 4, true);
         }
+        // [aalto-xml#148]: Single-byte BOM is definite indication of UTF-8: must not
+        // switch to another encoding (including ones not specifically checked above)
+        if (mHadBOM && (mBytesPerChar == 1) && (enc != CharsetNames.CS_UTF8)) {
+            reportXmlProblem("Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
+        }
         return enc;
     }
 

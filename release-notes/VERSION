@@ -19,6 +19,9 @@ Project: aalto-xml
  (also: in DTD processing instructions)
 #147: Async parser returns `EVENT_INCOMPLETE` indefinitely for truncated documents
   after `endOfInput()`
+#148: Blocking parser ignores UTF-8 BOM if XML declaration specifies a different
+  encoding
+ (NOTE: such documents are now rejected, even if content is all ASCII)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
