@@ -34,6 +34,9 @@ Project: aalto-xml
   fails on non-Latin-1 system ids from `Reader`
  (also: async parser does not decode non-ASCII characters, normalize linefeeds or
   reject control characters in system ids; nor normalize white space in public ids)
+#159: Replacement character from `IllegalCharHandler` is changed to linefeed or space
+#160: Blocking parser accepts invalid characters in namespace URIs
+ (also: fails on non-ASCII characters in namespace URIs of ISO-8859-1 documents)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
