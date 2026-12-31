@@ -1681,10 +1681,21 @@ public final class Utf8Scanner
     @Override
     protected final void finishComment() throws XMLStreamException
     {
+        _textBuilder.resetWithEmpty();
+        appendCommentContents();
+    }
+
+    /**
+     * Appends comment contents (without start and end markers) after whatever
+     * text buffer already contains; start marker has been consumed, end marker
+     * will be.
+     */
+    private void appendCommentContents() throws XMLStreamException
+    {
         final int[] TYPES = _charTypes.OTHER_CHARS;
         final byte[] inputBuffer = _inputBuffer;
-        char[] outputBuffer = _textBuilder.resetWithEmpty();
-        int outPtr = 0;
+        char[] outputBuffer = _textBuilder.getBufferWithoutReset();
+        int outPtr = _textBuilder.getCurrentLength();
 
         main_loop:
         while (true) {
@@ -1888,57 +1899,23 @@ public final class Utf8Scanner
 
             case XmlCharTypes.CT_DTD_LT:
                 if (!inDecl && quoteChar == 0) {
-                    if (_inputPtr >= _inputEnd) {
-                        loadMoreGuaranteed();
-                    }
-                    if (_inputBuffer[_inputPtr] == BYTE_EXCL) {
-                        ++_inputPtr;
-                        if (_inputPtr >= _inputEnd) {
-                            loadMoreGuaranteed();
+                    // Comments may contain quotes, '>' and ']', so handle separately
+                    if (((_inputPtr + 3) <= _inputEnd || loadAndRetain(3))
+                            && _inputBuffer[_inputPtr] == BYTE_EXCL
+                            && _inputBuffer[_inputPtr+1] == BYTE_HYPHEN
+                            && _inputBuffer[_inputPtr+2] == BYTE_HYPHEN) {
+                        _inputPtr += 3;
+                        if (outputBuffer == null) {
+                            skipComment();
+                        } else {
+                            _textBuilder.setCurrentLength(outPtr);
+                            _textBuilder.append("<!--");
+                            appendCommentContents();
+                            _textBuilder.append("-->");
+                            outputBuffer = _textBuilder.getBufferWithoutReset();
+                            outPtr = _textBuilder.getCurrentLength();
                         }
-                        if (_inputBuffer[_inputPtr] == BYTE_HYPHEN) {
-                            ++_inputPtr;
-                            if (_inputPtr >= _inputEnd) {
-                                loadMoreGuaranteed();
-                            }
-                            if (_inputBuffer[_inputPtr] == BYTE_HYPHEN) {
-                                ++_inputPtr;
-                                if (outputBuffer != null) {
-                                    _textBuilder.setCurrentLength(outPtr);
-                                    _textBuilder.append("<!--");
-                                }
-                                finishDTDComment(outputBuffer != null);
-                                if (outputBuffer != null) {
-                                    _textBuilder.append("-->");
-                                    outputBuffer = _textBuilder.getBufferWithoutReset();
-                                    outPtr = _textBuilder.getCurrentLength();
-                                }
-                                continue main_loop;
-                            }
-                            if (outputBuffer != null) {
-                                outputBuffer[outPtr++] = '<';
-                                if (outPtr >= outputBuffer.length) {
-                                    outputBuffer = _textBuilder.finishCurrentSegment();
-                                    outPtr = 0;
-                                }
-                                outputBuffer[outPtr++] = '!';
-                                if (outPtr >= outputBuffer.length) {
-                                    outputBuffer = _textBuilder.finishCurrentSegment();
-                                    outPtr = 0;
-                                }
-                            }
-                            c = '-';
-                            inDecl = true;
-                            break;
-                        }
-                        if (outputBuffer != null) {
-                            outputBuffer[outPtr++] = '<';
-                            if (outPtr >= outputBuffer.length) {
-                                outputBuffer = _textBuilder.finishCurrentSegment();
-                                outPtr = 0;
-                            }
-                        }
-                        c = '!';
+                        continue main_loop;
                     }
                     inDecl = true;
                 }
@@ -1970,109 +1947,6 @@ public final class Utf8Scanner
         byte b = skipInternalWs(false, null);
         if (b != BYTE_GT) {
             throwUnexpectedChar(decodeCharForError(b), " expected '>' after the internal subset");
-        }
-    }
-
-    private void finishDTDComment(boolean copyContents) throws XMLStreamException
-    {
-        final int[] TYPES = _charTypes.OTHER_CHARS;
-        final byte[] inputBuffer = _inputBuffer;
-        char[] outputBuffer = copyContents ? _textBuilder.getBufferWithoutReset() : null;
-        int outPtr = copyContents ? _textBuilder.getCurrentLength() : 0;
-
-        main_loop:
-        while (true) {
-            int c;
-
-            ascii_loop:
-            while (true) {
-                int ptr = _inputPtr;
-                if (ptr >= _inputEnd) {
-                    loadMoreGuaranteed();
-                    ptr = _inputPtr;
-                }
-                int max = _inputEnd;
-                if (outputBuffer != null) {
-                    if (outPtr >= outputBuffer.length) {
-                        outputBuffer = _textBuilder.finishCurrentSegment();
-                        outPtr = 0;
-                    }
-                    int max2 = ptr + (outputBuffer.length - outPtr);
-                    if (max2 < max) {
-                        max = max2;
-                    }
-                }
-                while (ptr < max) {
-                    c = (int) inputBuffer[ptr++] & 0xFF;
-                    if (TYPES[c] != 0) {
-                        _inputPtr = ptr;
-                        break ascii_loop;
-                    }
-                    if (outputBuffer != null) {
-                        outputBuffer[outPtr++] = (char) c;
-                    }
-                }
-                _inputPtr = ptr;
-            }
-
-            switch (TYPES[c]) {
-            case XmlCharTypes.CT_INVALID:
-                c = handleInvalidXmlChar(c);
-            case XmlCharTypes.CT_WS_CR:
-                if (_inputPtr >= _inputEnd) {
-                    loadMoreGuaranteed();
-                }
-                if (inputBuffer[_inputPtr] == BYTE_LF) {
-                    ++_inputPtr;
-                }
-                markLF();
-                c = INT_LF;
-                break;
-            case XmlCharTypes.CT_WS_LF:
-                markLF();
-                break;
-            case XmlCharTypes.CT_MULTIBYTE_2:
-                c = decodeUtf8_2(c);
-                break;
-            case XmlCharTypes.CT_MULTIBYTE_3:
-                c = decodeUtf8_3(c);
-                break;
-            case XmlCharTypes.CT_MULTIBYTE_4:
-                c = decodeUtf8_4(c);
-                if (outputBuffer != null) {
-                    outputBuffer[outPtr++] = (char) (0xD800 | (c >> 10));
-                    c = 0xDC00 | (c & 0x3FF);
-                    if (outPtr >= outputBuffer.length) {
-                        outputBuffer = _textBuilder.finishCurrentSegment();
-                        outPtr = 0;
-                    }
-                }
-                break;
-            case XmlCharTypes.CT_MULTIBYTE_N:
-                reportInvalidInitial(c);
-            case XmlCharTypes.CT_HYPHEN:
-                if (_inputPtr >= _inputEnd) {
-                    loadMoreGuaranteed();
-                }
-                if (_inputBuffer[_inputPtr] == BYTE_HYPHEN) {
-                    ++_inputPtr;
-                    if (_inputPtr >= _inputEnd) {
-                        loadMoreGuaranteed();
-                    }
-                    if (_inputBuffer[_inputPtr++] != BYTE_GT) {
-                        reportDoubleHyphenInComments();
-                    }
-                    break main_loop;
-                }
-                break;
-            }
-
-            if (outputBuffer != null) {
-                outputBuffer[outPtr++] = (char) c;
-            }
-        }
-        if (outputBuffer != null) {
-            _textBuilder.setCurrentLength(outPtr);
         }
     }
 

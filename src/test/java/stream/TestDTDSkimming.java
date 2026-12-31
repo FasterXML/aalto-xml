@@ -83,7 +83,7 @@ public class TestDTDSkimming extends base.BaseTestCase
     private void _doTestInternalSubset(String encoding, boolean skip, String internalSubset)
         throws IOException, XMLStreamException
     {
-        String DOC = "<!DOCTYPE root [" + internalSubset + "]><root/>";
+        String DOC = "<?xml version='1.0'?><!DOCTYPE root [" + internalSubset + "]> <root />";
         XMLStreamReader2 sr = createReader(DOC, encoding);
         assertTokenType(START_DOCUMENT, sr.getEventType());
         assertTokenType(DTD, sr.next());
@@ -102,23 +102,7 @@ public class TestDTDSkimming extends base.BaseTestCase
     private void _doTestSimple(String encoding, boolean skip)
         throws IOException, XMLStreamException
     {
-        final String INTERNAL_SUBSET = "<!--test-->";
-        
-        String DOC = "<?xml version='1.0'?><!DOCTYPE root ["+INTERNAL_SUBSET+"]> <root />";
-        XMLStreamReader2 sr = createReader(DOC, encoding);
-        assertTokenType(START_DOCUMENT, sr.getEventType());
-        int t = sr.next();
-        assertTokenType(DTD, t);
-        if (!skip) {
-            assertEquals("root", sr.getPrefixedName());
-            assertEquals(INTERNAL_SUBSET, sr.getText());
-        }
-        assertTokenType(START_ELEMENT, sr.next());
-        assertEquals("root", sr.getLocalName());
-        assertTokenType(END_ELEMENT, sr.next());
-        assertEquals("root", sr.getLocalName());
-        assertTokenType(END_DOCUMENT, sr.next());
-        sr.close();
+        _doTestInternalSubset(encoding, skip, "<!--test-->");
     }
 
     private void _doTestInvalidDup(String encoding, boolean skip)
