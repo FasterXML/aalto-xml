@@ -16,6 +16,7 @@
 package com.fasterxml.aalto.in;
 
 import java.io.*;
+import java.nio.charset.Charset;
 
 import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
@@ -408,6 +409,25 @@ public final class ByteSourceBootstrapper
             verifyEncoding(enc, 4, false);
         } else if (enc == CharsetNames.CS_UTF32BE) {
             verifyEncoding(enc, 4, true);
+        } else if (mBytesPerChar > 1) {
+            // [aalto-xml#152] An unlisted name may still be a UTF-16/32 alias.
+            final Charset charset;
+            try {
+                charset = Charset.forName(enc);
+            } catch (IllegalArgumentException e) {
+                // Leave unsupported names to the existing InputStreamReader error path.
+                return enc;
+            }
+            // The BOM has already been consumed, so retain the detected byte order.
+            if (CharsetNames.CS_UTF16.equals(charset.name())) {
+                verifyEncoding(enc, 2);
+                enc = CharsetNames.CS_UTF16;
+            } else if (CharsetNames.CS_UTF32.equals(charset.name())) {
+                verifyEncoding(enc, 4);
+                enc = CharsetNames.CS_UTF32;
+            } else if (charset.canEncode() && charset.newEncoder().maxBytesPerChar() == 1.0f) {
+                verifyEncoding(enc, 1);
+            }
         }
         // [aalto-xml#148]: Single-byte BOM is definite indication of UTF-8: must not
         // switch to another encoding (including ones not specifically checked above)

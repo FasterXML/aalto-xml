@@ -22,6 +22,10 @@ Project: aalto-xml
 #148: Blocking parser ignores UTF-8 BOM if XML declaration specifies a different
   encoding
  (NOTE: such documents are now rejected, even if content is all ASCII)
+#152: Report conflicting single-byte encoding declarations in UTF-16 and
+  UTF-32 documents when creating a blocking reader
+ (reported by @cowtowncoder)
+ (fix contributed by @Sense-Uesugi)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
