@@ -388,8 +388,8 @@ final class OutputElement
         if (act == null && rootNsContext != null) {
             act = rootNsContext.getNamespaceURI(prefix);
         }
-        // Not (yet) bound...
-        if (act == null) {
+        // Not (yet) bound... (note: contexts are to use empty String for unbound)
+        if (act == null || act.isEmpty()) {
             return PrefixState.UNBOUND;
         }
         return (act == nsURI || act.equals(nsURI)) ?

@@ -805,6 +805,8 @@ public abstract class StreamWriterBase
     public void writeQName(QName value)
         throws XMLStreamException
     {
+        // May need to declare a namespace, but not for preceding empty element
+        _closePendingEmptyElement();
         writeTypedElement(valueEncoderFactory().getScalarEncoder(_serializeQName(value)));
     }
 

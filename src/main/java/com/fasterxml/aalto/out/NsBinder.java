@@ -273,8 +273,12 @@ final class NsBinder
             /* So far so good... but still need to ensure there's nothing
              * in the root context, if we were given one?
              */
-            if (ctxt != null && ctxt.getNamespaceURI(prefix) != null) {
-                continue main_loop;
+            if (ctxt != null) {
+                String uri = ctxt.getNamespaceURI(prefix);
+                // Note: unbound prefixes are to be reported as empty String
+                if (uri != null && !uri.isEmpty()) {
+                    continue main_loop;
+                }
             }
             seqArr[0] = seqNr;
             return prefix;

@@ -56,7 +56,10 @@ Project: aalto-xml
   pass prefix explicitly)
 #168: Stream writer may use namespace prefix that has been re-declared for
   another namespace
- (NOTE: non-repairing writer now throws exception if there is no other prefix)
+ (NOTE: non-repairing writer now throws exception if there is no other prefix;
+  calling `setPrefix()` also counts as re-declaration within current element)
+ (also: repairing writer fails to declare namespaces if `NamespaceContext` returns
+  empty String for unbound prefixes, or if `writeQName()` called after other content)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

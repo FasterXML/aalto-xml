@@ -1,8 +1,11 @@
 package stax2.wstream;
 
 import java.io.StringWriter;
+import java.time.Duration;
 import java.util.*;
 
+import javax.xml.namespace.NamespaceContext;
+import javax.xml.namespace.QName;
 import javax.xml.stream.*;
 
 import org.codehaus.stax2.XMLStreamReader2;
@@ -105,6 +108,87 @@ public class MaskedPrefix168Test extends BaseWriterTest
         sr.close();
         assertEquals(Arrays.asList("{urn:1}root", "{urn:2}c", "@{urn:1}attr", "{urn:2}x",
                 "{urn:2}c", "{urn:1}d"), names);
+    }
+
+    // Calling setPrefix() counts as re-declaration for the rest of the current element
+    @Test
+    public void testNonRepairingMaskedBySetPrefix() throws Exception
+    {
+        XMLStreamWriter2 w = getNonRepairingWriter(new StringWriter(), true);
+        w.writeStartElement("p", "root", "urn:1");
+        w.writeNamespace("p", "urn:1");
+        w.writeStartElement("x");
+        w.setPrefix("p", "urn:2");
+        w.writeStartElement("urn:2", "c");
+        w.writeNamespace("p", "urn:2");
+        w.writeEndElement();
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> w.writeEmptyElement("urn:1", "d")), "Unbound namespace URI 'urn:1'");
+        w.writeEndElement();
+        w.writeEmptyElement("urn:1", "d");
+    }
+
+    // Namespace context is to return empty String, not null, for unbound prefixes
+    @Test
+    public void testRepairingWithRootContext() throws Exception
+    {
+        final NamespaceContext ctxt = new NamespaceContext() {
+            @Override
+            public String getNamespaceURI(String prefix) { return ""; }
+            @Override
+            public String getPrefix(String uri) { return null; }
+            @Override
+            public Iterator<String> getPrefixes(String uri) {
+                return Collections.<String>emptyList().iterator();
+            }
+        };
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            StringWriter strw = new StringWriter();
+            XMLStreamWriter2 w = getRepairingWriter(strw);
+            w.setNamespaceContext(ctxt);
+            w.writeStartElement("p", "root", "urn:1");
+            w.writeStartElement("p", "c", "urn:2");
+            w.writeAttribute("urn:1", "a", "1");
+            w.writeAttribute("q", "urn:3", "b", "2");
+            w.writeEndElement();
+            w.writeEndElement();
+            w.close();
+            assertEquals("<p:root xmlns:p=\"urn:1\"><p:c xmlns:p=\"urn:2\" xmlns:ans1=\"urn:1\""
+                    + " ans1:a=\"1\" xmlns:q=\"urn:3\" q:b=\"2\"/></p:root>", strw.toString());
+        });
+    }
+
+    // Namespace can only be declared if start tag is still open
+    @Test
+    public void testRepairingQName() throws Exception
+    {
+        final QName masked = new QName("urn:1", "v", "p");
+        final QName unbound = new QName("urn:3", "v", "q");
+
+        StringWriter strw = new StringWriter();
+        XMLStreamWriter2 w = _startMasked(strw, true);
+        w.writeQName(masked);
+        for (QName name : new QName[] { masked, unbound }) {
+            if (name == masked) { // now declared, so can be used
+                w.writeCharacters(" ");
+                w.writeQName(name);
+            } else {
+                verifyException(assertThrows(XMLStreamException.class, () -> w.writeQName(name)),
+                        "Can not declare namespace URI 'urn:3'");
+            }
+        }
+        // Preceding empty element is not the one to add declaration to
+        w.writeEmptyElement("e");
+        verifyException(assertThrows(XMLStreamException.class, () -> w.writeQName(unbound)),
+                "Can not declare namespace URI 'urn:3'");
+        // but is for its own attributes
+        w.writeEmptyElement("f");
+        w.writeQNameAttribute("", "", "attr", unbound);
+        w.writeEndDocument();
+        w.close();
+        assertEquals("<p:root xmlns:p=\"urn:1\"><p:c xmlns:p=\"urn:2\" xmlns:ans1=\"urn:1\">"
+                + "ans1:v ans1:v<e/><f xmlns:q=\"urn:3\" attr=\"q:v\"/></p:c></p:root>",
+                strw.toString());
     }
 
     @Test
