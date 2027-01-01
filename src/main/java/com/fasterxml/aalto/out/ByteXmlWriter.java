@@ -399,19 +399,7 @@ public abstract class ByteXmlWriter
     public void writeStartTagEmptyEnd()
         throws IOException
     {
-        // possible if raw content was written within start tag
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
-        int ptr = _outputPtr;
-        if ((ptr + 2) > _outputBufferLen) {
-            flushBuffer();
-            ptr = _outputPtr;
-        }
-        byte[] bbuf = _outputBuffer;
-        bbuf[ptr++] = BYTE_SLASH;
-        bbuf[ptr++] = BYTE_GT;
-        _outputPtr = ptr;
+        writeRaw(BYTE_SLASH, BYTE_GT); // will check surrogates
     }
 
     @Override

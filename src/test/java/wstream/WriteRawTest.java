@@ -88,8 +88,7 @@ public class WriteRawTest extends base.BaseTestCase
             final String raw = sb.toString();
             for (int type = 0; type < 3; ++type) {
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                XMLStreamWriter2 w = (XMLStreamWriter2)
-                        newOutputFactory().createXMLStreamWriter(bytes, enc);
+                XMLStreamWriter2 w = _writer(bytes, enc, false);
                 w.writeStartElement("root");
                 // Twice, to have different amounts of content buffered
                 for (int i = 0; i < 2; ++i) {
@@ -117,8 +116,7 @@ public class WriteRawTest extends base.BaseTestCase
     {
         for (String enc : new String[] { ENC_UTF8, ENC_LATIN1, ENC_ASCII }) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            XMLStreamWriter2 w = (XMLStreamWriter2)
-                    newOutputFactory().createXMLStreamWriter(bytes, enc);
+            XMLStreamWriter2 w = _writer(bytes, enc, false);
             w.writeStartElement("root");
             w.writeCharacters("\uD83D");
             w.writeRaw("\uDE00<a/>");
@@ -139,62 +137,63 @@ public class WriteRawTest extends base.BaseTestCase
     private final static String[] ENCODINGS = { ENC_UTF8, ENC_LATIN1, ENC_ASCII, "UTF-16BE" };
 
     @Test
-    public void testRawWithinStartElement() throws Exception
+    public void testRawWithStartElementOpen() throws Exception
     {
-        final String exp = "<root\n  a=\"1\"\n  b=\"2\"\n><leaf\n  c=\"3\"\n/>\n</root>";
         for (String enc : ENCODINGS) {
             for (boolean repairing : new boolean[] { false, true }) {
                 for (int type = 0; type < 3; ++type) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    XMLStreamWriter2 w = _writer(bytes, enc, repairing);
-                    w.writeStartElement("root");
-                    _writeRaw(w, type, "\n ", false);
-                    w.writeAttribute("a", "1");
-                    _writeRaw(w, type, "\n ", false);
-                    w.writeAttribute("b", "2");
-                    _writeRaw(w, type, "\n", false);
-                    w.writeEmptyElement("leaf");
-                    _writeRaw(w, type, "\n ", false);
-                    w.writeAttribute("c", "3");
-                    _writeRaw(w, type, "\n", false);
-                    // closes the empty element
-                    w.writeCharacters("\n");
-                    // nothing open, written as regular raw content
-                    _writeRaw(w, type, "", false);
-                    w.writeEndElement();
-                    w.close();
-                    assertEquals(exp, bytes.toString(enc));
+                    _testRawWithinStartElement(enc, repairing, type);
+                    _testRawClosingStartElement(enc, repairing, type);
                 }
             }
         }
     }
 
-    @Test
-    public void testRawClosingStartElement() throws Exception
+    private void _testRawWithinStartElement(String enc, boolean repairing, int type) throws Exception
     {
-        for (String enc : ENCODINGS) {
-            for (boolean repairing : new boolean[] { false, true }) {
-                for (int type = 0; type < 3; ++type) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    XMLStreamWriter2 w = _writer(bytes, enc, repairing);
-                    w.writeStartElement("root");
-                    _writeRaw(w, type, "<x/>", true);
-                    try {
-                        w.writeAttribute("a", "1");
-                        fail("Should not allow attribute after start element closed");
-                    } catch (XMLStreamException e) {
-                        verifyException(e, "start element");
-                    }
-                    w.writeEmptyElement("leaf");
-                    _writeRaw(w, type, "y", true);
-                    w.writeEndElement();
-                    // and no effect if there is no open start element
-                    _writeRaw(w, type, "\n", true);
-                    w.close();
-                    assertEquals("<root><x/><leaf/>y</root>\n", bytes.toString(enc));
-                }
-            }
+        final String exp = "<root\n  a=\"1\"\n  b=\"2\"\n><leaf\n  c=\"3\"\n/>\n</root>";
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        XMLStreamWriter2 w = _writer(bytes, enc, repairing);
+        w.writeStartElement("root");
+        _writeRaw(w, type, "\n ", false);
+        w.writeAttribute("a", "1");
+        _writeRaw(w, type, "\n ", false);
+        w.writeAttribute("b", "2");
+        _writeRaw(w, type, "\n", false);
+        w.writeEmptyElement("leaf");
+        _writeRaw(w, type, "\n ", false);
+        w.writeAttribute("c", "3");
+        _writeRaw(w, type, "\n", false);
+        // closes the empty element
+        w.writeCharacters("\n");
+        // nothing open, written as regular raw content
+        _writeRaw(w, type, "", false);
+        w.writeEndElement();
+        w.close();
+        assertEquals(exp, bytes.toString(enc),
+                "encoding " + enc + ", repairing " + repairing + ", type " + type);
+    }
+
+    private void _testRawClosingStartElement(String enc, boolean repairing, int type) throws Exception
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        XMLStreamWriter2 w = _writer(bytes, enc, repairing);
+        w.writeStartElement("root");
+        _writeRaw(w, type, "<x/>", true);
+        try {
+            w.writeAttribute("a", "1");
+            fail("Should not allow attribute after start element closed");
+        } catch (XMLStreamException e) {
+            verifyException(e, "start element");
         }
+        w.writeEmptyElement("leaf");
+        _writeRaw(w, type, "y", true);
+        w.writeEndElement();
+        // and no effect if there is no open start element
+        _writeRaw(w, type, "\n", true);
+        w.close();
+        assertEquals("<root><x/><leaf/>y</root>\n", bytes.toString(enc),
+                "encoding " + enc + ", repairing " + repairing + ", type " + type);
     }
 
     @Test

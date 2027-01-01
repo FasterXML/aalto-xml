@@ -1256,12 +1256,7 @@ public abstract class StreamWriterBase
     public void writeRaw(String text, boolean closeOpenStart)
         throws XMLStreamException
     {
-        _prepareRawWrite(closeOpenStart);
-        try {
-            _xmlWriter.writeRaw(text, 0, text.length());
-        } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
-        }
+        writeRaw(text, 0, text.length(), closeOpenStart);
     }
 
     @Override
