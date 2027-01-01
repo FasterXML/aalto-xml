@@ -66,18 +66,14 @@ public class Utf8BomEncoding148Test extends base.BaseTestCase
 
     private void _verifyText(byte[] doc) throws Exception
     {
-        _verifyText(true, doc);
-        _verifyText(false, doc);
-    }
-
-    private void _verifyText(boolean stream, byte[] doc) throws Exception
-    {
-        XMLStreamReader sr = _reader(doc, stream);
-        assertTokenType(START_ELEMENT, sr.next());
-        assertTokenType(CHARACTERS, sr.next());
-        assertEquals("\u00E9", sr.getText());
-        assertTokenType(END_ELEMENT, sr.next());
-        sr.close();
+        for (boolean stream : new boolean[] { true, false }) {
+            XMLStreamReader sr = _reader(doc, stream);
+            assertTokenType(START_ELEMENT, sr.next());
+            assertTokenType(CHARACTERS, sr.next());
+            assertEquals("\u00E9", sr.getText());
+            assertTokenType(END_ELEMENT, sr.next());
+            sr.close();
+        }
     }
 
     private static byte[] _doc(String bom, String enc, String text, Charset cs) {

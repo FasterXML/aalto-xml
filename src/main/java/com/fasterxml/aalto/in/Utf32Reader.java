@@ -85,6 +85,7 @@ public class Utf32Reader
     {
         InputStream in = mIn;
 
+        // Must be called before clearing mIn, which indicates buffer ownership
         freeBuffers();
         if (in != null) {
             mIn = null;
@@ -154,7 +155,6 @@ public class Utf32Reader
 
         byte[] buf = mBuffer;
 
-        main_loop:
         while (outPtr < len && (mLength - mPtr) >= 4) {
             int ptr = mPtr;
             int ch;
@@ -183,7 +183,7 @@ public class Utf32Reader
                     // Room for second part?
                     if (outPtr >= len) { // nope
                         mSurrogate = (char) ch;
-                        break main_loop;
+                        break;
                     }
                 } else { // in 16-bit range... just need validity checks
                     if (ch < 0xE000) {
