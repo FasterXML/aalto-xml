@@ -2,6 +2,8 @@ package wstream;
 
 import java.io.*;
 
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import org.codehaus.stax2.XMLOutputFactory2;
@@ -124,6 +126,143 @@ public class WriteRawTest extends base.BaseTestCase
             w.close();
             String exp = enc.equals(ENC_UTF8) ? "\uD83D\uDE00" : "&#x1f600;";
             assertEquals("<root>" + exp + "<a/></root>", bytes.toString(enc));
+        }
+    }
+
+    /*
+    /**********************************************************************
+    /* Overloads with "closeOpenStart" [aalto-xml#172]
+    /**********************************************************************
+     */
+
+    // UTF-16 is handled by character-based writer, others by byte-based ones
+    private final static String[] ENCODINGS = { ENC_UTF8, ENC_LATIN1, ENC_ASCII, "UTF-16BE" };
+
+    @Test
+    public void testRawWithinStartElement() throws Exception
+    {
+        final String exp = "<root\n  a=\"1\"\n  b=\"2\"\n><leaf\n  c=\"3\"\n/>\n</root>";
+        for (String enc : ENCODINGS) {
+            for (boolean repairing : new boolean[] { false, true }) {
+                for (int type = 0; type < 3; ++type) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    XMLStreamWriter2 w = _writer(bytes, enc, repairing);
+                    w.writeStartElement("root");
+                    _writeRaw(w, type, "\n ", false);
+                    w.writeAttribute("a", "1");
+                    _writeRaw(w, type, "\n ", false);
+                    w.writeAttribute("b", "2");
+                    _writeRaw(w, type, "\n", false);
+                    w.writeEmptyElement("leaf");
+                    _writeRaw(w, type, "\n ", false);
+                    w.writeAttribute("c", "3");
+                    _writeRaw(w, type, "\n", false);
+                    // closes the empty element
+                    w.writeCharacters("\n");
+                    // nothing open, written as regular raw content
+                    _writeRaw(w, type, "", false);
+                    w.writeEndElement();
+                    w.close();
+                    assertEquals(exp, bytes.toString(enc));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void testRawClosingStartElement() throws Exception
+    {
+        for (String enc : ENCODINGS) {
+            for (boolean repairing : new boolean[] { false, true }) {
+                for (int type = 0; type < 3; ++type) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    XMLStreamWriter2 w = _writer(bytes, enc, repairing);
+                    w.writeStartElement("root");
+                    _writeRaw(w, type, "<x/>", true);
+                    try {
+                        w.writeAttribute("a", "1");
+                        fail("Should not allow attribute after start element closed");
+                    } catch (XMLStreamException e) {
+                        verifyException(e, "start element");
+                    }
+                    w.writeEmptyElement("leaf");
+                    _writeRaw(w, type, "y", true);
+                    w.writeEndElement();
+                    // and no effect if there is no open start element
+                    _writeRaw(w, type, "\n", true);
+                    w.close();
+                    assertEquals("<root><x/><leaf/>y</root>\n", bytes.toString(enc));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void testRawBeforeNamespaceDeclaration() throws Exception
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        XMLStreamWriter2 w = _writer(bytes, ENC_UTF8, false);
+        w.writeStartElement("p", "root", "urn:p");
+        w.writeRaw("\n ", false);
+        w.writeNamespace("p", "urn:p");
+        w.writeRaw("\n ", false);
+        w.writeAttribute("p", "urn:p", "a", "1");
+        // end element also has to complete the start tag
+        w.writeEndElement();
+        w.close();
+        assertEquals("<p:root\n  xmlns:p=\"urn:p\"\n  p:a=\"1\"/>", bytes.toString(ENC_UTF8));
+    }
+
+    // Without open start element there is no difference between overloads
+    @Test
+    public void testRawNotClosingOutsideStartElement() throws Exception
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        XMLStreamWriter2 w = _writer(bytes, ENC_UTF8, false);
+        w.writeRaw("<!--x-->", false);
+        w.writeStartElement("root");
+        w.writeCharacters("a");
+        w.writeRaw("<b/>", false);
+        w.writeEndElement();
+        w.writeRaw("\n", false);
+        w.close();
+        assertEquals("<!--x--><root>a<b/></root>\n", bytes.toString(ENC_UTF8));
+    }
+
+    @Test
+    public void testRawUnpairedSurrogateWithinStartElement() throws Exception
+    {
+        XMLStreamWriter2 w = _writer(new ByteArrayOutputStream(), ENC_UTF8, false);
+        w.writeStartElement("root");
+        w.writeRaw("\uD83D", false);
+        try {
+            w.writeEndElement();
+            fail("Should not ignore unpaired surrogate");
+        } catch (XMLStreamException e) {
+            verifyException(e, "surrogate");
+        }
+    }
+
+    private XMLStreamWriter2 _writer(OutputStream out, String enc, boolean repairing)
+        throws XMLStreamException
+    {
+        XMLOutputFactory2 f = newOutputFactory();
+        f.setProperty(XMLOutputFactory.IS_REPAIRING_NAMESPACES, repairing);
+        return (XMLStreamWriter2) f.createXMLStreamWriter(out, enc);
+    }
+
+    private void _writeRaw(XMLStreamWriter2 w, int type, String raw, boolean closeOpenStart)
+        throws XMLStreamException
+    {
+        switch (type) {
+        case 0:
+            w.writeRaw(raw, closeOpenStart);
+            break;
+        case 1:
+            w.writeRaw("##" + raw + "#", 2, raw.length(), closeOpenStart);
+            break;
+        default:
+            w.writeRaw(("##" + raw + "#").toCharArray(), 2, raw.length(), closeOpenStart);
         }
     }
 }

@@ -1238,12 +1238,25 @@ public abstract class StreamWriterBase
     }
 
     @Override
-    public void writeRaw(String text) throws XMLStreamException
+    public void writeRaw(String text) throws XMLStreamException {
+        writeRaw(text, true);
+    }
+
+    @Override
+    public void writeRaw(String text, int offset, int length) throws XMLStreamException {
+        writeRaw(text, offset, length, true);
+    }
+
+    @Override
+    public void writeRaw(char[] text, int offset, int length) throws XMLStreamException {
+        writeRaw(text, offset, length, true);
+    }
+
+    @Override
+    public void writeRaw(String text, boolean closeOpenStart)
+        throws XMLStreamException
     {
-        _stateAnyOutput = true;
-        if (_stateStartElementOpen) {
-            _closeStartElement(_stateEmptyElement);
-        }
+        _prepareRawWrite(closeOpenStart);
         try {
             _xmlWriter.writeRaw(text, 0, text.length());
         } catch (IOException ioe) {
@@ -1252,30 +1265,34 @@ public abstract class StreamWriterBase
     }
 
     @Override
-    public void writeRaw(String text, int start, int offset) throws XMLStreamException
+    public void writeRaw(String text, int offset, int length, boolean closeOpenStart)
+        throws XMLStreamException
     {
-        _stateAnyOutput = true;
-        if (_stateStartElementOpen) {
-            _closeStartElement(_stateEmptyElement);
-        }
+        _prepareRawWrite(closeOpenStart);
         try {
-            _xmlWriter.writeRaw(text, start, offset);
+            _xmlWriter.writeRaw(text, offset, length);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
         }
     }
 
     @Override
-    public void writeRaw(char[] text, int offset, int length) throws XMLStreamException
+    public void writeRaw(char[] text, int offset, int length, boolean closeOpenStart)
+        throws XMLStreamException
     {
-        _stateAnyOutput = true;
-        if (_stateStartElementOpen) {
-            _closeStartElement(_stateEmptyElement);
-        }
+        _prepareRawWrite(closeOpenStart);
         try {
             _xmlWriter.writeRaw(text, offset, length);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
+        }
+    }
+
+    private final void _prepareRawWrite(boolean closeOpenStart) throws XMLStreamException
+    {
+        _stateAnyOutput = true;
+        if (closeOpenStart && _stateStartElementOpen) {
+            _closeStartElement(_stateEmptyElement);
         }
     }
 
