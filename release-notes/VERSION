@@ -64,7 +64,7 @@ Project: aalto-xml
   text or split between input chunks
 #172: Implement new `stax2-api` 4.4.0 `XMLStreamWriter2.writeRaw()` overloads
  (allow writing raw content within start tag, without closing it)
-- Update to `oss-parent` v80
+- Update to `oss-parent` v81
 - Update stax2-api dep to 4.4.0 (from 4.2.2)
 
 1.4.0 (19-May-2026)
