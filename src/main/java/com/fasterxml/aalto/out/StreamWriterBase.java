@@ -1419,6 +1419,8 @@ public abstract class StreamWriterBase
         if (_validator != null) {
             _vldContent = _validator.validateElementAndAttributes();
         }
+        // Empty element must be popped before output, in case that fails
+        final OutputElement emptyElement = emptyElem ? _popElement() : null;
         try {
             if (emptyElem) {
                 _xmlWriter.writeStartTagEmptyEnd();
@@ -1430,12 +1432,9 @@ public abstract class StreamWriterBase
         }
 
         // Need bit more special handling for empty elements...
-        if (emptyElem) {
-            OutputElement thisElem = _popElement();
-            if (_validator != null) {
-                _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
-                        thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
-            }
+        if (emptyElem && _validator != null) {
+            _vldContent = _validator.validateElementEnd(emptyElement.getLocalName(),
+                    emptyElement.getNonNullNamespaceURI(), emptyElement.getNonNullPrefix());
         }
     }
 

@@ -493,6 +493,10 @@ public abstract class ByteXmlWriter
         }
         if (vlen > 0) {
             ptr = fastWriteAttrValue(vbuf, offset, vlen, bbuf, ptr);
+            // Pair can not be completed by anything following the value
+            if (_surrogate != 0) {
+                throwUnpairedSurrogate();
+            }
         }
         bbuf[ptr++] = BYTE_QUOT;
         _outputPtr = ptr;

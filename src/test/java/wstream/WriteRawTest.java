@@ -242,6 +242,49 @@ public class WriteRawTest extends base.BaseTestCase
         }
     }
 
+    // Failure to close empty element must not leave it open
+    @Test
+    public void testUnpairedSurrogateWithinEmptyElement() throws Exception
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        XMLStreamWriter2 w = _writer(bytes, ENC_UTF8, false);
+        w.writeStartElement("root");
+        w.writeEmptyElement("leaf");
+        w.writeRaw("\uD83D", false);
+        try {
+            w.writeCharacters("x");
+            fail("Should not ignore unpaired surrogate");
+        } catch (XMLStreamException e) {
+            verifyException(e, "surrogate");
+        }
+        w.writeEndElement();
+        w.close();
+        assertEquals("<root><leaf</root>", bytes.toString(ENC_UTF8));
+    }
+
+    // Raw content must not complete surrogate pair started by attribute value
+    @Test
+    public void testUnpairedSurrogateInAttributeValue() throws Exception
+    {
+        for (String enc : new String[] { ENC_UTF8, ENC_LATIN1, ENC_ASCII }) {
+            // short values are handled separately from ones that do not fit in buffers
+            for (int length : new int[] { 0, 10, 5000 }) {
+                StringBuilder sb = new StringBuilder();
+                while (sb.length() < length) {
+                    sb.append('x');
+                }
+                XMLStreamWriter2 w = _writer(new ByteArrayOutputStream(), enc, false);
+                w.writeStartElement("root");
+                try {
+                    w.writeAttribute("a", sb.append('\uD83D').toString());
+                    fail("Should not ignore unpaired surrogate: encoding " + enc + ", length " + length);
+                } catch (XMLStreamException e) {
+                    verifyException(e, "surrogate");
+                }
+            }
+        }
+    }
+
     private XMLStreamWriter2 _writer(OutputStream out, String enc, boolean repairing)
         throws XMLStreamException
     {
