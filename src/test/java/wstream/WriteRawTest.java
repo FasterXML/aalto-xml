@@ -109,4 +109,21 @@ public class WriteRawTest extends base.BaseTestCase
             }
         }
     }
+
+    @Test
+    public void testRawCompletesSurrogatePair() throws Exception
+    {
+        for (String enc : new String[] { ENC_UTF8, ENC_LATIN1, ENC_ASCII }) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            XMLStreamWriter2 w = (XMLStreamWriter2)
+                    newOutputFactory().createXMLStreamWriter(bytes, enc);
+            w.writeStartElement("root");
+            w.writeCharacters("\uD83D");
+            w.writeRaw("\uDE00<a/>");
+            w.writeEndElement();
+            w.close();
+            String exp = enc.equals(ENC_UTF8) ? "\uD83D\uDE00" : "&#x1f600;";
+            assertEquals("<root>" + exp + "<a/></root>", bytes.toString(enc));
+        }
+    }
 }

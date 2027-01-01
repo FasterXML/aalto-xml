@@ -108,16 +108,6 @@ final class OutputElement
     }
 
     /**
-     * Simplest factory method, which gets called when non-namespace
-     * element output method is called. It is, then, assumed to
-     * use the default namespce.
-     */
-    protected OutputElement createChild(WName name)
-    {
-        return new OutputElement(this, name, _defaultNsURI, _nsBinder);
-    }
-
-    /**
      * Full factory method, used for 'normal' namespace qualified output
      * methods.
      */
@@ -135,14 +125,6 @@ final class OutputElement
     /**
      * @return New head of the recycle pool
      */
-    protected OutputElement reuseAsChild(OutputElement parent, WName name)
-    {
-        OutputElement poolHead = _parent;
-        // note: must use binding from parent, not from earlier use of this instance
-        relink(parent, name, parent._defaultNsURI);
-        return poolHead;
-    }
-
     protected OutputElement reuseAsChild(OutputElement parent, WName name, String nsURI)
     {
         OutputElement poolHead = _parent;
@@ -205,7 +187,7 @@ final class OutputElement
 
     public String getNonNullPrefix() {
         String p = _name.getPrefix();
-        return (p == null) ? "" : null;
+        return (p == null) ? "" : p;
     }
     public boolean hasPrefix() { return _name.hasPrefix(); }
 
@@ -235,9 +217,8 @@ final class OutputElement
     }
 
     public QName getQName() {
-        String prefix = _name.getPrefix();
-        // QName does not accept null as prefix
-        return new QName(_uri, _name.getLocalName(), (prefix == null) ? "" : prefix);
+        // note: QName does not accept null as prefix
+        return new QName(_uri, _name.getLocalName(), getNonNullPrefix());
     }
 
     /*

@@ -1227,9 +1227,7 @@ public abstract class StreamWriterBase
             // Explicit empty element (created by calling writeEmptyElement) is
             // not affected: it is completed, and its parent is what gets closed.
             // Otherwise need to complete the start tag to force separate end tag
-            boolean isEmpty = _stateEmptyElement;
-            _stateEmptyElement = false;
-            _closeStartElement(isEmpty);
+            _closeStartElement(_stateEmptyElement);
         }
         writeEndElement();
     }
@@ -1614,23 +1612,8 @@ public abstract class StreamWriterBase
     protected void _writeStartTag(WName name, boolean isEmpty)
         throws XMLStreamException
     {
-        _stateAnyOutput = true;
-        _stateStartElementOpen = true;
-
-        if (_outputElemPool != null) {
-            OutputElement newCurr = _outputElemPool;
-            _outputElemPool = newCurr.reuseAsChild(_currElem, name);
-            --_poolSize;
-            _currElem = newCurr;
-        } else {
-            _currElem = _currElem.createChild(name);
-        }
-        try {
-            _xmlWriter.writeStartTagStart(name);
-        } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
-        }
-        _stateEmptyElement = isEmpty;
+        // No namespace specified: element is in whatever is the default namespace
+        _writeStartTag(name, isEmpty, _currElem.getDefaultNsURI());
     }
 
     protected void _writeStartTag(WName name, boolean isEmpty, String uri)

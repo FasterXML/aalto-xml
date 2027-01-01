@@ -1,6 +1,7 @@
 package stax2.vwstream;
 
 import java.io.*;
+import java.util.*;
 
 import javax.xml.stream.*;
 
@@ -168,5 +169,86 @@ public class TestElementValidation
             assertTrue(sex.getMessage() != null && !sex.getMessage().isEmpty(),
                     modeDesc + " Expected non-empty error message");
         }
+    }
+
+    @Test
+    public void testNamesPassedToValidator() throws XMLStreamException
+    {
+        for (int i = 0; i < 2; ++i) {
+            XMLOutputFactory f = getOutputFactory();
+            f.setProperty(XMLOutputFactory.IS_REPAIRING_NAMESPACES, i == 1);
+            XMLStreamWriter2 sw = (XMLStreamWriter2) f.createXMLStreamWriter(new StringWriter());
+            NameCollector collector = new NameCollector();
+            sw.validateAgainst(collector);
+            sw.writeStartElement("p", "root", "urn:p");
+            sw.writeEmptyElement("p", "empty", "urn:p");
+            sw.writeStartElement("", "leaf", "");
+            sw.writeEndElement();
+            sw.writeEndElement();
+            sw.close();
+            assertEquals(Arrays.asList(
+                    "start:p:{urn:p}root", "start:p:{urn:p}empty", "end:p:{urn:p}empty",
+                    "start::{}leaf", "end::{}leaf", "end:p:{urn:p}root"), collector.names);
+        }
+    }
+
+    /**
+     * Validator that accepts everything, and keeps track of element names
+     */
+    private static class NameCollector extends XMLValidator implements XMLValidationSchema
+    {
+        final List<String> names = new ArrayList<>();
+
+        @Override
+        public XMLValidator createValidator(ValidationContext ctxt) { return this; }
+
+        @Override
+        public String getSchemaType() { return "test"; }
+
+        @Override
+        public XMLValidationSchema getSchema() { return this; }
+
+        @Override
+        public void validateElementStart(String localName, String uri, String prefix) {
+            names.add("start:" + prefix + ":{" + uri + "}" + localName);
+        }
+
+        @Override
+        public int validateElementEnd(String localName, String uri, String prefix) {
+            names.add("end:" + prefix + ":{" + uri + "}" + localName);
+            return CONTENT_ALLOW_ANY_TEXT;
+        }
+
+        @Override
+        public String validateAttribute(String localName, String uri, String prefix, String value) {
+            return null;
+        }
+
+        @Override
+        public String validateAttribute(String localName, String uri, String prefix,
+                char[] valueChars, int valueStart, int valueEnd) {
+            return null;
+        }
+
+        @Override
+        public int validateElementAndAttributes() { return CONTENT_ALLOW_ANY_TEXT; }
+
+        @Override
+        public void validateText(String text, boolean lastTextSegment) { }
+
+        @Override
+        public void validateText(char[] cbuf, int textStart, int textEnd, boolean lastTextSegment) { }
+
+        @Override
+        public void validationCompleted(boolean eod) { }
+
+        @Override
+        public String getAttributeType(int index) { return null; }
+
+        @Override
+        public int getIdAttrIndex() { return -1; }
+
+        @Override
+        public int getNotationAttrIndex() { return -1; }
     }
 }

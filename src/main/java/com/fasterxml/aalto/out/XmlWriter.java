@@ -67,6 +67,13 @@ public abstract class XmlWriter
     protected final int _copyBufferLen;
     
     /**
+     * In case a split surrogate pair is output (which can occur for only
+     * some of the methods, possibly depending on encoding),
+     * the first part is temporarily stored within this member variable.
+     */
+    protected int _surrogate = 0;
+
+    /**
      * Indicates whether output is to be compliant; if false, is to be
      * xml 1.0 compliant, if true, xml 1.1 compliant.
      */
@@ -480,12 +487,14 @@ public abstract class XmlWriter
         throwOutputError(msg);
     }
 
-    protected final void throwUnpairedSurrogate(int code)
+    protected final void throwUnpairedSurrogate()
         throws IOException
     {
+        int surr = _surrogate;
+        _surrogate = 0;
         // Let's flush to make debugging easier
         flush();
-        throw new IOException("Unpaired surrogate character (0x"+Integer.toHexString(code)+")");
+        throw new IOException("Unpaired surrogate character (0x"+Integer.toHexString(surr)+")");
     }
 
     protected final int calcSurrogate(int surr1, int surr2, String context)

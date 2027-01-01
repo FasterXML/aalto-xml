@@ -110,7 +110,7 @@ public class TestNamespaceCopying
     w.writeEndElement();
     w.close();
 
-    XMLStreamReader sr = _inputFactory.createXMLStreamReader(new StringReader(sw.toString()));
+    XMLStreamReader sr = constructStreamReader(_inputFactory, sw.toString());
     assertTokenType(START_ELEMENT, sr.next());
     assertEquals("root", sr.getLocalName());
     assertEquals("urn:a", sr.getNamespaceURI());
@@ -138,7 +138,7 @@ public class TestNamespaceCopying
     w.writeEndElement();
     w.close();
 
-    XMLStreamReader sr = _inputFactory.createXMLStreamReader(new StringReader(sw.toString()));
+    XMLStreamReader sr = constructStreamReader(_inputFactory, sw.toString());
     assertTokenType(START_ELEMENT, sr.next());
     assertEquals("urn:a", sr.getNamespaceURI());
     assertEquals("urn:a", sr.getNamespaceURI("p"));
@@ -230,7 +230,7 @@ public class TestNamespaceCopying
     w.writeEndElement();
     w.close();
 
-    XMLStreamReader sr = _inputFactory.createXMLStreamReader(new StringReader(sw.toString()));
+    XMLStreamReader sr = constructStreamReader(_inputFactory, sw.toString());
     assertTokenType(START_ELEMENT, sr.next());
     assertEquals("p:x", sr.getAttributeValue(null, "bound"));
     assertEquals("q:y", sr.getAttributeValue(null, "unbound"));

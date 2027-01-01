@@ -77,13 +77,6 @@ public final class CharXmlWriter
 
     protected final int _outputBufferLen;
 
-    /**
-     * First half of a surrogate pair that has to be output as a character
-     * entity, but for which the second half has not yet been received: pair
-     * may be split between buffers, or calls to write textual content.
-     */
-    private int _surrogate = 0;
-
     /*
     ////////////////////////////////////////////////
     // Encoding/escaping configuration
@@ -1548,14 +1541,6 @@ public final class CharXmlWriter
         int surr1 = _surrogate;
         _surrogate = 0;
         writeAsEntity(calcSurrogate(surr1, surr2, " in content"));
-    }
-
-    private final void throwUnpairedSurrogate()
-        throws IOException
-    {
-        int surr = _surrogate;
-        _surrogate = 0;
-        throwUnpairedSurrogate(surr);
     }
 
     protected final void writeAsEntity(int c)

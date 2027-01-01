@@ -122,13 +122,6 @@ public abstract class ByteXmlWriter
 
     protected final int _outputBufferLen;
 
-    /**
-     * In case a split surrogate pair is output (which can occur for only
-     * some of the methods, possibly depending on encoding),
-     * the first part is temporarily stored within this member variable.
-     */
-    protected int _surrogate = 0;
-
     /*
     /**********************************************************************
     /* Validation
@@ -575,9 +568,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, vbuf[offset]);
-//           reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(vbuf[offset]);
             ++offset;
             --len;
         }
@@ -810,9 +801,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-            // reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -932,9 +921,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-//           reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -1216,9 +1203,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-            // reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -1332,9 +1317,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-            // reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -1612,23 +1595,21 @@ public abstract class ByteXmlWriter
 
     /*
     /**********************************************************************
-    /* Internal methods, problem reporting
-    /**********************************************************************
-     */
-
-    protected final void throwUnpairedSurrogate()
-        throws IOException
-    {
-        int surr = _surrogate;
-        _surrogate = 0;
-        throwUnpairedSurrogate(surr);
-    }
-
-    /*
-    /**********************************************************************
     /* Helper methods for sub-classes
     /**********************************************************************
      */
+
+    /**
+     * Method called to complete a surrogate pair of which only the first half
+     * (stored in {@link #_surrogate}) has been received so far.
+     */
+    protected final void outputPendingSurrogate(int surr2)
+        throws IOException, XMLStreamException
+    {
+        int surr1 = _surrogate;
+        _surrogate = 0;
+        outputSurrogates(surr1, surr2);
+    }
 
     protected final void flushBuffer()
         throws IOException

@@ -449,15 +449,10 @@ public class TestStreamWriter
     //////////////////////////////////////////////////////////
      */
 
-    // Last one is handled by char-backed writer, others by byte-backed ones
-    private final static String[] TYPED_ENCODINGS = {
-        "UTF-8", "ISO-8859-1", "US-ASCII", "UTF-16BE"
-    };
-
     @Test
     public void testTypedScalarElements() throws Exception
     {
-        for (String enc : TYPED_ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             XMLStreamWriter2 w = getNonRepairingWriter(bos, enc, true);
             w.writeStartDocument(enc, "1.0");
@@ -512,7 +507,7 @@ public class TestStreamWriter
     @Test
     public void testTypedScalarAttributes() throws Exception
     {
-        for (String enc : TYPED_ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             for (int i = 0; i < 2; ++i) {
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
                 XMLStreamWriter2 w = (XMLStreamWriter2) getFactory(true, i == 1)
@@ -574,7 +569,7 @@ public class TestStreamWriter
             binary[i] = (byte) i;
         }
 
-        for (String enc : TYPED_ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             // First as element content
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             XMLStreamWriter2 w = getNonRepairingWriter(bos, enc, true);
@@ -691,7 +686,7 @@ public class TestStreamWriter
         }
         exp += "><root/>";
 
-        for (String enc : TYPED_ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             XMLStreamWriter2 w = getNonRepairingWriter(bos, enc, true);
             w.writeDTD(root, sysId, pubId, subset);
@@ -715,7 +710,7 @@ public class TestStreamWriter
     @Test
     public void testEntityRefAndStandalone() throws Exception
     {
-        for (String enc : TYPED_ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             XMLStreamWriter2 w = getNonRepairingWriter(bos, enc, true);
             w.writeStartDocument("1.0", enc, true);

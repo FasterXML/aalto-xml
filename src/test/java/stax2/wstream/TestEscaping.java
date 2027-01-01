@@ -164,11 +164,6 @@ public class TestEscaping
         assertEquals(EXP, strw.toString());
     }
 
-    // Last one is handled by char-backed writer, others by byte-backed ones
-    private final static String[] ENCODINGS = {
-        "UTF-8", "ISO-8859-1", "US-ASCII", "UTF-16BE"
-    };
-
     // Includes 2- and 3-byte UTF-8 characters as well as a surrogate pair
     private final static String MIXED_CONTENT =
         "a<b>&c]]> \"d\" 'e' \u00A0\u00E9 \u0531 \u20AC \uD83D\uDE00 end";
@@ -180,7 +175,7 @@ public class TestEscaping
     @Test
     public void testMixedTextAcrossBuffers() throws Exception
     {
-        for (String enc : ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             for (int padding : new int[] { 0, 400, 1990, 3960, 3980, 3995, 9000 }) {
                 final String text = _padding(padding) + MIXED_CONTENT + _padding(padding);
                 for (int i = 0; i < 2; ++i) {
@@ -211,7 +206,7 @@ public class TestEscaping
     public void testMixedAttributesAcrossBuffers() throws Exception
     {
         final String special = MIXED_CONTENT + "\t\r\n";
-        for (String enc : ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             for (int padding : new int[] { 0, 400, 1990, 3960, 3980, 3995, 9000 }) {
                 final String value = _padding(padding) + special + _padding(padding);
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -240,7 +235,7 @@ public class TestEscaping
     @Test
     public void testInvalidCharacters() throws Exception
     {
-        for (String enc : ENCODINGS) {
+        for (String enc : WRITER_ENCODINGS) {
             for (String bad : new String[] { "a\u0000b", "a\u0001b" }) {
                 for (int type : new int[] { CHARACTERS, ATTRIBUTE, CDATA, COMMENT, PROCESSING_INSTRUCTION }) {
                     XMLStreamWriter2 w = getNonRepairingWriter(new ByteArrayOutputStream(), enc, true);
@@ -338,23 +333,24 @@ public class TestEscaping
             for (int type : new int[] { CHARACTERS, ATTRIBUTE }) {
                 // second half missing, or without first half
                 for (String content : new String[] { "\uD83Dx", "\uDE00x" }) {
-                    XMLStreamWriter2 w = (i == 0)
-                            ? getNonRepairingWriter(new ByteArrayOutputStream(), "US-ASCII", true)
-                            : getNonRepairingWriter(new StringWriter(), "US-ASCII", true);
+                    XMLStreamWriter2 w = _asciiWriter(i == 0);
                     assertNotNull(_writeFailing(w, type, content));
                 }
             }
             // Or, missing when something else is written
-            XMLStreamWriter2 w = (i == 0)
-                    ? getNonRepairingWriter(new ByteArrayOutputStream(), "US-ASCII", true)
-                    : getNonRepairingWriter(new StringWriter(), "US-ASCII", true);
+            XMLStreamWriter2 w = _asciiWriter(i == 0);
             w.writeStartElement("root");
             w.writeCharacters("a\uD83D");
             verifyException(assertThrows(XMLStreamException.class, () -> w.writeEndElement()),
                     "Unpaired surrogate");
         }
-        XMLStreamWriter2 w = getNonRepairingWriter(new StringWriter(), "US-ASCII", true);
-        verifyException(_writeFailing(w, ATTRIBUTE, "a\uD83D"), "Unpaired surrogate");
+        verifyException(_writeFailing(_asciiWriter(false), ATTRIBUTE, "a\uD83D"), "Unpaired surrogate");
+    }
+
+    private XMLStreamWriter2 _asciiWriter(boolean byteBacked) throws XMLStreamException
+    {
+        return byteBacked ? getNonRepairingWriter(new ByteArrayOutputStream(), "US-ASCII", true)
+                : getNonRepairingWriter(new StringWriter(), "US-ASCII", true);
     }
 
     private XMLStreamException _writeFailing(XMLStreamWriter2 w, int type, String content)
