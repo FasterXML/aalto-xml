@@ -44,22 +44,7 @@ Project: aalto-xml
  (also: fails on non-ASCII characters in namespace URIs of ISO-8859-1 documents)
 #163: Input stream opened by `InputFactoryImpl` not closed if creating
   `XMLStreamReader` fails
-- `XMLStreamWriter2.writeDTD(rootName, systemId, publicId, internalSubset)` does not
-  output anything for byte-backed writers
- (also: fails for root names with prefix)
-- Byte-backed ISO-8859-1 and US-ASCII writers output character entities in CDATA,
-  comments and processing instructions: now throws exception instead
-- `Writer`-backed stream writer outputs surrogate pairs as two invalid character
-  entities for ISO-8859-1 and US-ASCII
-- Byte-backed repairing stream writer fails with NullPointerException when writing
-  element with `null` namespace URI if default namespace is bound
-- Stream writer allows second root element if the first one is written using
-  `writeEmptyElement()`
-- `XMLStreamWriter2.writeFullEndElement()` outputs empty element if there is no content
-- `getCurrentElementName()` of stream writers fails for elements without prefix;
-  may return wrong namespace URI
-- `getAttributeAsBinary()` may read past the end of value for other than first attribute
-- UTF-8 writer fails if `writeRaw()` content has a surrogate pair split between buffers
+#165: Fix multiple stream writer problems, extend writer test coverage
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
