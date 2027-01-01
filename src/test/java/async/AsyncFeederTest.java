@@ -66,8 +66,7 @@ public class AsyncFeederTest extends AsyncChunkedTestBase
         }
     }
 
-    // Start locations of events are not (yet) reliable, nor is counting of lines in prolog:
-    // see `failing.AsyncLocationFailingTest`
+    // See `AsyncLocationTest` for other location tests
     @Test
     public void testLineCountInTree() throws Exception
     {

@@ -42,14 +42,6 @@ public class AsyncByteArrayScanner
      */
     protected byte[] _inputBuffer;
 
-    /**
-     * In addition to current buffer pointer, and end pointer,
-     * we will also need to know number of bytes originally
-     * contained. This is needed to correctly update location
-     * information when the block has been completed.
-     */
-    protected int _origBufferLen;
-
     /*
     /**********************************************************************
     /* Instance construction
@@ -967,15 +959,15 @@ public class AsyncByteArrayScanner
         if (_endOfInput) {
             throw new XMLStreamException("Already closed, can not feed more input");
         }
-        // Time to update pointers first
-        _pastBytesOrChars += _origBufferLen;
-        _rowStartOffset -= _origBufferLen;
+        // First: location must remain the same, although input pointer changes
+        final int ptrDiff = start - _inputPtr;
+        _pastBytesOrChars -= ptrDiff;
+        _rowStartOffset += ptrDiff;
 
         // And then update buffer settings
         _inputBuffer = buf;
         _inputPtr = start;
         _inputEnd = start+len;
-        _origBufferLen = len;
     }
 
     /*
@@ -1006,9 +998,6 @@ public class AsyncByteArrayScanner
                 }
             }
 
-            // keep track of where event started
-            setStartLocation();
-            
             /* Only CHARACTERS can remain incomplete: this happens if
              * first character is decoded, but coalescing mode is NOT
              * set. Skip can not therefore block, nor will add pending
@@ -1032,6 +1021,10 @@ public class AsyncByteArrayScanner
         // Don't yet know the type?
         if (_nextEvent == EVENT_INCOMPLETE) {
             if (_state == STATE_DEFAULT) {
+                // keep track of where event started: if preceding text ended with a partial
+                // character, event starts with that
+                setStartLocation(pendingByteCount());
+
                 /* We can only have pending input for (incomplete)
                  * CHARACTERS event.
                  */
@@ -1044,8 +1037,10 @@ public class AsyncByteArrayScanner
                 }
                 byte b = _inputBuffer[_inputPtr++];
                 if (b == BYTE_LT) { // root element, comment, proc instr?
+                    _textBrackets = 0;
                     _state = STATE_TREE_SEEN_LT;
                 } else if (b == BYTE_AMP) {
+                    _textBrackets = 0;
                     _state = STATE_TREE_SEEN_AMP;
                 } else {
                     _nextEvent = CHARACTERS;
@@ -1264,6 +1259,7 @@ public class AsyncByteArrayScanner
                     }
                     if (b == BYTE_SPACE || b == BYTE_CR
                                || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         if (!asyncSkipSpace()) { // ran out of input?
                             _state = STATE_PI_AFTER_TARGET_WS;
                             return EVENT_INCOMPLETE;
@@ -1371,14 +1367,13 @@ public class AsyncByteArrayScanner
     @Override
     protected boolean asyncSkipSpace() throws XMLStreamException
     {
+        // Linefeed split between input buffers?
+        if (_pendingInput == PENDING_STATE_CR && !handlePartialCR()) {
+            return false;
+        }
         while (_inputPtr < _inputEnd) {
             byte b = _inputBuffer[_inputPtr];
             if ((b & 0xFF) > INT_SPACE) {
-                // hmmmh. Shouldn't this be handled someplace else?
-                if (_pendingInput == PENDING_STATE_CR) {
-                    markLF();
-                    _pendingInput = 0;
-                }
                 return true;
             }
             ++_inputPtr;
@@ -2077,6 +2072,9 @@ public class AsyncByteArrayScanner
         dummy_loop:
         do { // dummy loop, to allow break
             int c = (int) b & 0xFF;
+            if (_textBrackets > 0 && b != BYTE_RBRACKET) {
+                verifyTextAfterBrackets(b);
+            }
             switch (_charTypes.TEXT_CHARS[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
@@ -2142,8 +2140,9 @@ public class AsyncByteArrayScanner
                 throwInternal();
                 break;
             case XmlCharTypes.CT_RBRACKET: // ']]>'?
-                // !!! TBI: check for "]]>"
-
+                // Just count here: rest is checked when handling remaining text
+                ++_textBrackets;
+                break;
             default:
                 break;
             }
@@ -2181,6 +2180,11 @@ public class AsyncByteArrayScanner
         if (_pendingInput != 0) {
             // !!! TBI: needs to be changed for coalescing mode
             throwInternal();
+        }
+
+        // May have part of "]]>" from the preceding input
+        if (_textBrackets > 0 && _inputPtr < _inputEnd && _inputBuffer[_inputPtr] != BYTE_RBRACKET) {
+            verifyTextAfterBrackets(_inputBuffer[_inputPtr]);
         }
 
         final int[] TYPES = _charTypes.TEXT_CHARS;
@@ -2307,25 +2311,18 @@ public class AsyncByteArrayScanner
                 }
                 break;
             case XmlCharTypes.CT_RBRACKET: // ']]>'?
-                /* 09-Mar-2007, tatus: This will not give 100% coverage,
-                 *  for it may be split across input buffer boundary.
-                 *  For now this will have to suffice though.
-                 */
                 {
                     // Let's then just count number of brackets --
                     // in case they are not followed by '>'
                     int count = 1;
-                    byte b = BYTE_NULL;
-                    while (_inputPtr < _inputEnd) {
-                        b = inputBuffer[_inputPtr];
-                        if (b != BYTE_RBRACKET) {
-                            break;
-                        }
+                    while (_inputPtr < _inputEnd && inputBuffer[_inputPtr] == BYTE_RBRACKET) {
                         ++_inputPtr; // to skip past bracket
                         ++count;
                     }
-                    if (b == BYTE_GT && count > 1) {
-                        reportIllegalCDataEnd();
+                    _textBrackets += count;
+                    // If input ended, need to check once there is more
+                    if (_inputPtr < _inputEnd) {
+                        verifyTextAfterBrackets(inputBuffer[_inputPtr]);
                     }
                     // Nope. Need to output all brackets, then; except
                     // for one that can be left for normal output
@@ -2601,6 +2598,11 @@ public class AsyncByteArrayScanner
             }
         }
 
+        // May have part of "]]>" from the preceding input
+        if (_textBrackets > 0 && _inputPtr < _inputEnd && _inputBuffer[_inputPtr] != BYTE_RBRACKET) {
+            verifyTextAfterBrackets(_inputBuffer[_inputPtr]);
+        }
+
         final int[] TYPES = _charTypes.TEXT_CHARS;
         final byte[] inputBuffer = _inputBuffer;
 
@@ -2685,6 +2687,7 @@ public class AsyncByteArrayScanner
             case XmlCharTypes.CT_AMP:
                 c = skipEntityInCharacters();
                 if (c == 0) { // not a successfully expanded char entity
+                    setStartLocation(1); // in case it is an unexpanded entity
                     _pendingInput = PENDING_STATE_TEXT_AMP;
                     // but we may have input to skip nonetheless..
                     if (_inputPtr < _inputEnd) {
@@ -2696,25 +2699,18 @@ public class AsyncByteArrayScanner
                 }
                 break;
             case XmlCharTypes.CT_RBRACKET: // ']]>'?
-                /* !!! 09-Mar-2007, tatu: This will not give 100% coverage,
-                 *  for it may be split across input buffer boundary.
-                 *  For now this will have to suffice though.
-                 */
                 {
                     // Let's then just count number of brackets --
                     // in case they are not followed by '>'
                     int count = 1;
-                    byte b = BYTE_NULL;
-                    while (_inputPtr < _inputEnd) {
-                        b = inputBuffer[_inputPtr];
-                        if (b != BYTE_RBRACKET) {
-                            break;
-                        }
+                    while (_inputPtr < _inputEnd && inputBuffer[_inputPtr] == BYTE_RBRACKET) {
                         ++_inputPtr; // to skip past bracket
                         ++count;
                     }
-                    if (b == BYTE_GT && count > 1) {
-                        reportIllegalCDataEnd();
+                    _textBrackets += count;
+                    // If input ended, need to check once there is more
+                    if (_inputPtr < _inputEnd) {
+                        verifyTextAfterBrackets(inputBuffer[_inputPtr]);
                     }
                 }
                 break;
@@ -2813,31 +2809,6 @@ public class AsyncByteArrayScanner
                     _pendingInput = 0;
                     return true;
 
-                case PENDING_STATE_TEXT_BRACKET1:
-                    if (_inputBuffer[_inputPtr] != BYTE_RBRACKET) {
-                        _pendingInput = 0;
-                        return true;
-                    }
-                    ++_inputPtr;
-                    _pendingInput = PENDING_STATE_TEXT_BRACKET2;
-                    break;
-
-                case PENDING_STATE_TEXT_BRACKET2:
-                    // may get sequence...
-                    {
-                        byte b = _inputBuffer[_inputPtr];
-                        if (b == BYTE_RBRACKET) {
-                            ++_inputPtr;
-                            break;
-                        }
-                        if (b == BYTE_GT) { // problem!
-                            ++_inputPtr;
-                            reportInputProblem("Encountered ']]>' in text segment");
-                        }
-                    }
-                    // nope, something else, reprocess
-                    _pendingInput = 0;
-                    return true;
                 default:
                     throwInternal();
                 }
