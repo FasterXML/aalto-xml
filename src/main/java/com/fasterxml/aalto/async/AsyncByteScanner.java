@@ -273,7 +273,7 @@ public abstract class AsyncByteScanner
 
     /**
      * Number of (unescaped) ']' characters of text immediately before the current input
-     * position; 0 if it follows anything else. Needed to recognize "]]>", not allowed in text,
+     * position; 0 if it follows anything else. Needed to recognize "]]&gt;", not allowed in text,
      * when split across input buffers, or between segments of text.
      *
      * @since 1.5.0
@@ -848,7 +848,7 @@ public abstract class AsyncByteScanner
 
     /**
      * Method called to check that ']' characters just handled (see {@link #_textBrackets})
-     * do not start "]]>". If there is no more input, check is left for the next call.
+     * do not start "]]&gt;". If there is no more input, check is left for the next call.
      *
      * @since 1.5.0
      */
