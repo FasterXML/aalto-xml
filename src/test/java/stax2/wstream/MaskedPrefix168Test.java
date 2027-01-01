@@ -191,6 +191,34 @@ public class MaskedPrefix168Test extends BaseWriterTest
                 strw.toString());
     }
 
+    // If suggested prefix can not be declared, another one may still be usable
+    @Test
+    public void testRepairingQNameOtherPrefix() throws Exception
+    {
+        StringWriter strw = new StringWriter();
+        XMLStreamWriter2 w = getRepairingWriter(strw);
+        w.writeStartElement("p", "root", "urn:1");
+        w.writeCharacters("x ");
+        w.writeQName(new QName("urn:1", "v", "q"));
+        w.writeEndElement();
+        w.close();
+        assertEquals("<p:root xmlns:p=\"urn:1\">x p:v</p:root>", strw.toString());
+    }
+
+    // Prefix explicitly declared as unbound can not be declared again for same element
+    @Test
+    public void testRepairingUndeclaredPrefix() throws Exception
+    {
+        StringWriter strw = new StringWriter();
+        XMLStreamWriter2 w = getRepairingWriter(strw);
+        w.writeStartElement("root");
+        w.writeNamespace("p", "");
+        w.writeAttribute("p", "urn:1", "a", "1");
+        w.writeEndElement();
+        w.close();
+        assertEquals("<root xmlns:p=\"\" xmlns:ans1=\"urn:1\" ans1:a=\"1\"/>", strw.toString());
+    }
+
     @Test
     public void testPrefixAccessors() throws Exception
     {

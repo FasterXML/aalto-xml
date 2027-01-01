@@ -326,6 +326,9 @@ public final class RepairingStreamWriter
         if (suggPrefix != null && suggPrefix.length() > 0) { // prefer this prefix
             switch (_currElem.checkPrefixValidity(suggPrefix, uri, _rootNsContext)) {
             case UNBOUND: // ok, need to bind
+                if (!_stateStartElementOpen) { // too late, but may have another prefix
+                    break;
+                }
                 _declarePrefix(suggPrefix, uri);
                 // fall through:
             case OK: // fine as is
