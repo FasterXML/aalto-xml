@@ -37,6 +37,10 @@
     -->
     <!-- 26-Sep-2025, tatu: "relatively soon"... is today -->
     <java.version>1.8</java.version>
+    <!-- 01-Jan-2027: moditect 1.3.0 (from oss-parent) requires Java 11;
+          1.2.2 is the last version to support Java 8
+    -->
+    <version.plugin.moditect>1.2.2.Final</version.plugin.moditect>
     
     <javac.src.version>${java.version}</javac.src.version>
     <javac.target.version>${java.version}</javac.target.version>
