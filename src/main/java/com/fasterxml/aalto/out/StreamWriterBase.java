@@ -517,7 +517,7 @@ public abstract class StreamWriterBase
     {
         _verifyStartElement(null, localName);
         WName name = _symbols.findSymbol(localName);
-        _validateElementStart(localName, "", "");
+        _validateElementStart(localName, _currElem.getDefaultNsURI(), "");
         _writeStartTag(name, true);
     }
 
@@ -699,7 +699,7 @@ public abstract class StreamWriterBase
     {
         _verifyStartElement(null, localName);
         WName name = _symbols.findSymbol(localName);
-        _validateElementStart(localName, "", "");
+        _validateElementStart(localName, _currElem.getDefaultNsURI(), "");
         _writeStartTag(name, false);
     }
 

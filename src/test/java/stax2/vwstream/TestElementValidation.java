@@ -193,6 +193,34 @@ public class TestElementValidation
     }
 
     /**
+     * Elements written without specifying namespace are in the default namespace,
+     * if one is bound: validator must see the same URI for both start and end
+     */
+    @Test
+    public void testDefaultNamespacePassedToValidator() throws XMLStreamException
+    {
+        for (int i = 0; i < 2; ++i) {
+            XMLOutputFactory f = getOutputFactory();
+            f.setProperty(XMLOutputFactory.IS_REPAIRING_NAMESPACES, i == 1);
+            StringWriter strw = new StringWriter();
+            XMLStreamWriter2 sw = (XMLStreamWriter2) f.createXMLStreamWriter(strw);
+            NameCollector collector = new NameCollector();
+            sw.validateAgainst(collector);
+            sw.writeStartElement("", "root", "urn:def");
+            sw.writeDefaultNamespace("urn:def"); // no-op for repairing
+            sw.writeStartElement("a");
+            sw.writeEmptyElement("b");
+            sw.writeEndElement();
+            sw.writeEndElement();
+            sw.close();
+            assertEquals("<root xmlns=\"urn:def\"><a><b/></a></root>", strw.toString());
+            assertEquals(Arrays.asList(
+                    "start::{urn:def}root", "start::{urn:def}a", "start::{urn:def}b",
+                    "end::{urn:def}b", "end::{urn:def}a", "end::{urn:def}root"), collector.names);
+        }
+    }
+
+    /**
      * Validator that accepts everything, and keeps track of element names
      */
     private static class NameCollector extends XMLValidator implements XMLValidationSchema
