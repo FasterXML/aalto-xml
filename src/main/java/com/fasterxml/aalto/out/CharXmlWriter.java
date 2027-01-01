@@ -214,9 +214,6 @@ public final class CharXmlWriter
         if (_out == null) {
             return;
         }
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
 
         // First; is the new request small or not? If yes, needs to be buffered
         if (len < mSmallWriteSize) { // yup
@@ -260,9 +257,6 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
-        }
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
         }
 
         // First; is the new request small or not? If yes, needs to be buffered
@@ -311,9 +305,6 @@ public final class CharXmlWriter
     public final void writeCDataStart()
         throws IOException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         fastWriteRaw("<![CDATA[");
     }
 
@@ -326,9 +317,6 @@ public final class CharXmlWriter
     public final void writeCommentStart()
         throws IOException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         fastWriteRaw("<!--");
     }
 
@@ -502,7 +490,7 @@ public final class CharXmlWriter
         while (len > 0) {
             char[] buf = _copyBuffer;
             final int blen = buf.length;
-            int len2 = (len < blen) ? len : blen;
+            int len2 = chunkLength(text, offset, len, blen);
             text.getChars(offset, offset+len2, buf, 0);
             writeCharacters(buf, 0, len2);
             offset += len2;
@@ -516,11 +504,6 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
-        }
-        if (_surrogate != 0 && len > 0) {
-            outputPendingSurrogate(cbuf[offset]);
-            ++offset;
-            --len;
         }
 
         len += offset; // will now mark the end, not length
@@ -619,9 +602,6 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
-        }
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
         }
 
         len += offset; // will now mark the end, not length
@@ -774,10 +754,6 @@ public final class CharXmlWriter
                          String internalSubset)
         throws IOException, XMLStreamException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
-        final char quote = (systemId == null) ? 0 : verifyDTDIds(systemId, publicId);
         fastWriteRaw("<!DOCTYPE ");
         /* Since the root name isn't reall namespace aware in
          * any mode (could require it to have at most one colon,
@@ -793,6 +769,7 @@ public final class CharXmlWriter
             } else {
                 fastWriteRaw(" SYSTEM ");
             }
+            final char quote = quoteForSystemId(systemId);
             fastWriteRaw(quote);
             // !!! TBI: verify system id
             fastWriteRaw(systemId);
@@ -812,9 +789,6 @@ public final class CharXmlWriter
     public void writeEntityReference(WName name)
         throws IOException, XMLStreamException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         fastWriteRaw('&');
         writeName(name);
         fastWriteRaw(';');
@@ -848,9 +822,6 @@ public final class CharXmlWriter
     public int writePI(WName target, String data)
         throws IOException, XMLStreamException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         fastWriteRaw('<', '?');
         writeName(target);
 
@@ -955,9 +926,6 @@ public final class CharXmlWriter
     public void writeStartTagStart(WName name)
         throws IOException, XMLStreamException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         int ptr = _outputPtr;
         int len = name.serializedLength();
         if ((ptr + len + 1) > _outputBufferLen) {
@@ -1008,9 +976,6 @@ public final class CharXmlWriter
     public void writeEndTag(WName name)
         throws IOException, XMLStreamException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         int ptr = _outputPtr;
         int len = name.serializedLength();
         if ((ptr + len + 3) > _outputBufferLen) {
@@ -1053,9 +1018,6 @@ public final class CharXmlWriter
         int len = (value == null) ? 0 : value.length();
         if (len > 0) {
             writeAttrValue(value, len);
-            if (_surrogate != 0) {
-                throwUnpairedSurrogate();
-            }
         }
         fastWriteRaw('"');
     }
@@ -1073,9 +1035,6 @@ public final class CharXmlWriter
 
         if (vlen > 0) {
             writeAttrValue(value, offset, vlen);
-            if (_surrogate != 0) {
-                throwUnpairedSurrogate();
-            }
         }
         fastWriteRaw('"');
     }
@@ -1088,7 +1047,7 @@ public final class CharXmlWriter
         while (len > 0) {
             char[] buf = _copyBuffer;
             final int blen = buf.length;
-            int len2 = (len < blen) ? len : blen;
+            int len2 = chunkLength(value, offset, len, blen);
             value.getChars(offset, offset+len2, buf, 0);
             writeAttrValue(buf, 0, len2);
             offset += len2;
@@ -1101,11 +1060,6 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
-        }
-        if (_surrogate != 0 && len > 0) {
-            outputPendingSurrogate(cbuf[offset]);
-            ++offset;
-            --len;
         }
         // Fast or slow?
         if ((_outputPtr + len) > _outputBufferLen) { // slow
@@ -1247,9 +1201,6 @@ public final class CharXmlWriter
     public void writeTypedValue(AsciiValueEncoder enc)
         throws IOException, XMLStreamException
     {
-        if (_surrogate != 0) {
-            throwUnpairedSurrogate();
-        }
         int free = _outputBufferLen - _outputPtr;
         if (enc.bufferNeedsFlush(free)) {
             flush();
@@ -1530,19 +1481,24 @@ public final class CharXmlWriter
             writeAsEntity(ch);
             return offset;
         }
-        _surrogate = ch;
-        if (offset < end) { // otherwise need to wait for the second half
-            outputPendingSurrogate(cbuf[offset++]);
+        // Note: content is never split between halves of a pair (see "chunkLength()")
+        if (offset >= end) {
+            throwUnpairedSurrogate(ch);
         }
-        return offset;
+        writeAsEntity(calcSurrogate(ch, cbuf[offset], " in content"));
+        return offset+1;
     }
 
-    private final void outputPendingSurrogate(int surr2)
-        throws IOException, XMLStreamException
+    /**
+     * Method for determining how much of the remaining textual content to copy and
+     * output next, given maximum length; ensures surrogate pairs are not split.
+     */
+    private static int chunkLength(String text, int offset, int len, int maxLen)
     {
-        int surr1 = _surrogate;
-        _surrogate = 0;
-        writeAsEntity(calcSurrogate(surr1, surr2, " in content"));
+        if (len <= maxLen) {
+            return len;
+        }
+        return Character.isHighSurrogate(text.charAt(offset + maxLen - 1)) ? (maxLen - 1) : maxLen;
     }
 
     protected final void writeAsEntity(int c)

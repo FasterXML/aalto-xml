@@ -121,6 +121,13 @@ public abstract class ByteXmlWriter
 
     protected final int _outputBufferLen;
 
+    /**
+     * In case a split surrogate pair is output (which can occur for only
+     * some of the methods, possibly depending on encoding),
+     * the first part is temporarily stored within this member variable.
+     */
+    protected int _surrogate = 0;
+
     /*
     /**********************************************************************
     /* Validation
@@ -1287,7 +1294,6 @@ public abstract class ByteXmlWriter
                          String internalSubset)
         throws IOException, XMLStreamException
     {
-        final byte quote = (systemId == null) ? 0 : (byte) verifyDTDIds(systemId, publicId);
         writeRaw(BYTES_DOCTYPE_START); // will check surrogates
         writeName(rootName);
         if (systemId != null) {
@@ -1299,6 +1305,7 @@ public abstract class ByteXmlWriter
             } else {
                 writeRaw(BYTES_DOCTYPE_SYSTEM);
             }
+            final byte quote = (byte) quoteForSystemId(systemId);
             writeRaw(quote);
             // !!! TBI: verify system id
             writeRaw(systemId, 0, systemId.length());
@@ -1598,6 +1605,14 @@ public abstract class ByteXmlWriter
     /* Helper methods for sub-classes
     /**********************************************************************
      */
+
+    protected final void throwUnpairedSurrogate()
+        throws IOException
+    {
+        int surr = _surrogate;
+        _surrogate = 0;
+        throwUnpairedSurrogate(surr);
+    }
 
     /**
      * Method called to complete a surrogate pair of which only the first half

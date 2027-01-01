@@ -1194,12 +1194,14 @@ public abstract class StreamWriterBase
         throws XMLStreamException
     {
         _verifyWriteDTD();
-        _dtdRootElemName = rootName;
         try {
             // Name components are verified separately, so need to split qualified name
             int ix = rootName.indexOf(':');
             WName name = (ix < 0) ? _symbols.findSymbol(rootName)
                 : _symbols.findSymbol(rootName.substring(0, ix), rootName.substring(ix+1));
+            _xmlWriter.verifyDTDIds(systemId, publicId);
+            // Only now, since nothing has been output if arguments are rejected
+            _dtdRootElemName = rootName;
             _xmlWriter.writeDTD(name, systemId, publicId, internalSubset);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);

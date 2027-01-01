@@ -67,13 +67,6 @@ public abstract class XmlWriter
     protected final int _copyBufferLen;
     
     /**
-     * In case a split surrogate pair is output (which can occur for only
-     * some of the methods, possibly depending on encoding),
-     * the first part is temporarily stored within this member variable.
-     */
-    protected int _surrogate = 0;
-
-    /**
      * Indicates whether output is to be compliant; if false, is to be
      * xml 1.0 compliant, if true, xml 1.1 compliant.
      */
@@ -489,29 +482,33 @@ public abstract class XmlWriter
 
     /**
      * Method called to verify that external identifiers of a DOCTYPE declaration
-     * can be quoted, and to determine quote character to use for system identifier
-     * (public identifier can not contain double quotes, so those always work for it)
+     * can be quoted; to be called before calling {@link #writeDTD}.
      */
-    protected final char verifyDTDIds(String systemId, String publicId)
+    protected final void verifyDTDIds(String systemId, String publicId)
         throws XMLStreamException
     {
+        if (systemId == null) { // neither is output
+            return;
+        }
         if (publicId != null && publicId.indexOf('"') >= 0) {
             reportNwfContent("Illegal input: DOCTYPE public identifier contains a double quote");
         }
-        if (systemId.indexOf('"') < 0) {
-            return '"';
-        }
-        if (systemId.indexOf('\'') >= 0) {
+        if (systemId.indexOf('"') >= 0 && systemId.indexOf('\'') >= 0) {
             reportNwfContent("Illegal input: DOCTYPE system identifier contains both single and double quotes");
         }
-        return '\'';
     }
 
-    protected final void throwUnpairedSurrogate()
+    /**
+     * @return Quote character to use for given (verified) system identifier of
+     *   a DOCTYPE declaration. Public identifiers can always use double quotes.
+     */
+    protected static char quoteForSystemId(String systemId) {
+        return (systemId.indexOf('"') < 0) ? '"' : '\'';
+    }
+
+    protected final void throwUnpairedSurrogate(int surr)
         throws IOException
     {
-        int surr = _surrogate;
-        _surrogate = 0;
         // Let's flush to make debugging easier
         flush();
         throw new IOException("Unpaired surrogate character (0x"+Integer.toHexString(surr)+")");

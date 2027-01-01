@@ -696,6 +696,24 @@ public class TestStreamWriter
         sr.close();
     }
 
+    @Test
+    public void testRetryAfterRejectedDTD() throws Exception
+    {
+        for (String enc : WRITER_ENCODINGS) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            XMLStreamWriter2 w = getNonRepairingWriter(bos, enc, true);
+            verifyException(assertThrows(XMLStreamException.class,
+                    () -> w.writeDTD("root", "a'b\"c", null, null)), "system identifier");
+            w.writeDTD("root", "abc", null, null);
+            // but only one may be output
+            verifyException(assertThrows(XMLStreamException.class,
+                    () -> w.writeDTD("root", "abc", null, null)), "multiple DOCTYPE");
+            w.writeEmptyElement("root");
+            w.close();
+            assertEquals("<!DOCTYPE root SYSTEM \"abc\"><root/>", bos.toString(enc));
+        }
+    }
+
     private String _writeDTD(String enc, String sysId, String pubId) throws Exception
     {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
