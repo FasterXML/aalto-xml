@@ -15,8 +15,8 @@
 
 package com.fasterxml.aalto.out;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import javax.xml.namespace.QName;
 import javax.xml.stream.*;
@@ -33,10 +33,11 @@ public final class NonRepairingStreamWriter
     extends StreamWriterBase
 {
     /**
-     * Prefix/URI pairs set by caller when the current element is an empty element
-     * that is still open; <code>null</code> if none.
+     * Bindings (prefix to URI) set by caller when the current element is an empty
+     * element that is still open: may be meant for the next element.
+     * <code>null</code> if none.
      */
-    private List<String> _retainedBindings;
+    private Map<String,String> _nextElementBindings;
 
     /*
     /**********************************************************************
@@ -61,50 +62,14 @@ public final class NonRepairingStreamWriter
         throws XMLStreamException
     {
         _currElem.setDefaultNsURI(uri);
-        _retainIfPendingEmpty("", uri);
+        _addNextElementBinding("", uri);
     }
 
     @Override
     public void _setPrefix(String prefix, String uri)
     {
         _currElem.addPrefix(prefix, uri);
-        _retainIfPendingEmpty(prefix, uri);
-    }
-
-    /**
-     * Bindings set by caller when an empty element is still open may be meant for
-     * the next element, so they need to be retained when empty element gets closed.
-     * They can not be added to the parent before that, as parent and child
-     * share storage for bindings.
-     */
-    private void _retainIfPendingEmpty(String prefix, String uri)
-    {
-        if (_stateStartElementOpen && _stateEmptyElement) {
-            if (_retainedBindings == null) {
-                _retainedBindings = new ArrayList<String>();
-            }
-            _retainedBindings.add(prefix);
-            _retainedBindings.add(uri);
-        }
-    }
-
-    @Override
-    protected void _closeStartElement(boolean emptyElem)
-        throws XMLStreamException
-    {
-        super._closeStartElement(emptyElem);
-        if (_retainedBindings != null) {
-            final List<String> bindings = _retainedBindings;
-            _retainedBindings = null;
-            for (int i = 0; i < bindings.size(); i += 2) {
-                String prefix = bindings.get(i);
-                if (prefix.isEmpty()) {
-                    _currElem.setDefaultNsURI(bindings.get(i+1));
-                } else {
-                    _currElem.addPrefix(prefix, bindings.get(i+1));
-                }
-            }
-        }
+        _addNextElementBinding(prefix, uri);
     }
 
     //public void writeAttribute(String localName, String value)
@@ -166,6 +131,7 @@ public final class NonRepairingStreamWriter
          *  addition binding. So let's do that, then
          */
         _currElem.setDefaultNsURI(nsURI);
+        _removeNextElementBinding("");
     }
 
     //public void writeDTD(String dtd)
@@ -176,11 +142,7 @@ public final class NonRepairingStreamWriter
     public void writeEmptyElement(String nsURI, String localName)
         throws XMLStreamException
     {
-        _closePendingEmptyElement();
-        String prefix = _currElem.getPrefix(nsURI);
-        if (prefix == null) {
-            throwOutputError("Unbound namespace URI '"+nsURI+"'");
-        }
+        String prefix = _findElementPrefix(nsURI);
         WName name;
         if (prefix.length() == 0) {
             name = _symbols.findSymbol(localName);
@@ -224,6 +186,7 @@ public final class NonRepairingStreamWriter
         //  addition binding. So let's do that, then
         _verifyPrefixBinding(prefix, nsURI);
         _currElem.addPrefix(prefix, nsURI);
+        _removeNextElementBinding(prefix);
     }
 
     //public void writeStartElement(String localName)
@@ -232,11 +195,7 @@ public final class NonRepairingStreamWriter
     public void writeStartElement(String nsURI, String localName)
         throws XMLStreamException
     {
-        _closePendingEmptyElement();
-        String prefix = _currElem.getPrefix(nsURI);
-        if (prefix == null) {
-            throwOutputError("Unbound namespace URI '"+nsURI+"'");
-        }
+        String prefix = _findElementPrefix(nsURI);
         WName name;
         if (prefix.length() == 0) {
             name = _symbols.findSymbol(localName);
@@ -302,5 +261,67 @@ public final class NonRepairingStreamWriter
         }
         // Not efficient... but should be ok
         return prefix + ":" + local;
+    }
+
+    /*
+    /**********************************************************************
+    /* Internal methods
+    /**********************************************************************
+     */
+
+    @Override
+    protected void _writeStartTag(WName name, boolean isEmpty, String uri)
+        throws XMLStreamException
+    {
+        _nextElementBindings = null;
+        super._writeStartTag(name, isEmpty, uri);
+    }
+
+    /**
+     * Method for finding prefix to use for the next element; completes preceding
+     * empty element, if one is still open, as its declarations do not apply.
+     */
+    private String _findElementPrefix(String nsURI)
+        throws XMLStreamException
+    {
+        String prefix = null;
+        if (_stateStartElementOpen && _stateEmptyElement) {
+            if (_nextElementBindings != null) {
+                for (Map.Entry<String,String> entry : _nextElementBindings.entrySet()) {
+                    if (entry.getValue().equals(nsURI)) {
+                        prefix = entry.getKey();
+                    }
+                }
+            }
+            _closePendingEmptyElement();
+        }
+        if (prefix == null) {
+            prefix = _currElem.getPrefix(nsURI);
+            if (prefix == null) {
+                throwOutputError("Unbound namespace URI '"+nsURI+"'");
+            }
+        }
+        return prefix;
+    }
+
+    private void _addNextElementBinding(String prefix, String uri)
+    {
+        if (_stateStartElementOpen && _stateEmptyElement) {
+            if (_nextElementBindings == null) {
+                _nextElementBindings = new LinkedHashMap<String,String>();
+            }
+            _nextElementBindings.put(prefix, (uri == null) ? "" : uri);
+        }
+    }
+
+    /**
+     * Method called when current element declares given prefix: if so, binding
+     * was for that element and not for the next one.
+     */
+    private void _removeNextElementBinding(String prefix)
+    {
+        if (_nextElementBindings != null) {
+            _nextElementBindings.remove(prefix);
+        }
     }
 }

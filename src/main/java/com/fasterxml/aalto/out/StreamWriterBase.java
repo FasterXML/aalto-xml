@@ -1434,6 +1434,7 @@ public abstract class StreamWriterBase
         throws XMLStreamException
     {
         if (_stateStartElementOpen && _stateEmptyElement) {
+            _stateEmptyElement = false;
             _closeStartElement(true);
         }
     }

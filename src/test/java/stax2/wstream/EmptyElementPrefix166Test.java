@@ -124,6 +124,69 @@ public class EmptyElementPrefix166Test extends BaseWriterTest
         assertEquals("<root><a xmlns:p=\"urn:x\" p:attr=\"1\"/></root>", strw.toString());
     }
 
+    // Binding set and declared for empty element itself is not for the following ones
+    @Test
+    public void testNonRepairingSetPrefixDeclaredByEmpty() throws Exception
+    {
+        for (String prefix : new String[] { "p", "" }) {
+            for (boolean text : new boolean[] { true, false }) {
+                XMLStreamWriter2 w = getNonRepairingWriter(new StringWriter(), true);
+                w.writeStartElement("root");
+                w.writeEmptyElement("a");
+                w.setPrefix(prefix, NS);
+                w.writeNamespace(prefix, NS);
+                if (text) {
+                    w.writeCharacters("text");
+                }
+                verifyException(assertThrows(XMLStreamException.class,
+                        () -> w.writeStartElement(NS, "b")), "Unbound namespace URI 'urn:x'");
+            }
+        }
+    }
+
+    // ... and must not replace binding of the parent
+    @Test
+    public void testNonRepairingParentBindingRetained() throws Exception
+    {
+        for (String prefix : new String[] { "p", "" }) {
+            for (boolean declare : new boolean[] { true, false }) {
+                StringWriter strw = new StringWriter();
+                XMLStreamWriter2 w = getNonRepairingWriter(strw, true);
+                w.writeStartElement(prefix, "root", "urn:1");
+                w.writeNamespace(prefix, "urn:1");
+                w.writeEmptyElement(prefix, "a", "urn:1");
+                w.setPrefix(prefix, "urn:2");
+                if (declare) {
+                    w.writeNamespace(prefix, "urn:2");
+                }
+                w.writeEmptyElement("urn:1", "b");
+                w.writeEmptyElement("urn:1", "c");
+                w.writeEndElement();
+                w.close();
+                String xml = strw.toString();
+                String p = prefix.isEmpty() ? "" : "p:";
+                assertTrue(xml.endsWith("/><" + p + "b/><" + p + "c/></" + p + "root>"), xml);
+            }
+        }
+    }
+
+    // Binding is only for the element right after the empty one, if any
+    @Test
+    public void testNonRepairingSetPrefixNotRetained() throws Exception
+    {
+        XMLStreamWriter2 w = getNonRepairingWriter(new StringWriter(), true);
+        w.writeStartElement("root");
+        w.writeEmptyElement("a");
+        w.setPrefix("p", NS);
+        w.writeStartElement("c");
+        w.writeEmptyElement("d");
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> w.writeEmptyElement(NS, "e")), "Unbound namespace URI 'urn:x'");
+        w.writeEndElement();
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> w.writeEmptyElement(NS, "f")), "Unbound namespace URI 'urn:x'");
+    }
+
     @Test
     public void testCopyAfterEmpty() throws Exception
     {
