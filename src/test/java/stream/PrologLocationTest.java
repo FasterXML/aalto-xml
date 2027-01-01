@@ -70,6 +70,24 @@ public class PrologLocationTest extends base.BaseTestCase
     }
 
     @Test
+    public void testEmptySlices() throws Exception
+    {
+        verifyEmpty(newInputFactory().createXMLStreamReader(new Stax2ByteArraySource(new byte[8], 5, 0)));
+        verifyEmpty(newInputFactory().createXMLStreamReader(new Stax2CharArraySource(new char[8], 5, 0)));
+    }
+
+    private void verifyEmpty(XMLStreamReader sr) throws Exception
+    {
+        try {
+            sr.next();
+            fail("Should not pass");
+        } catch (XMLStreamException e) {
+            verifyException(e, "Unexpected End-of-input in prolog");
+            assertEquals("1:1:0 ", locationDesc(e.getLocation()));
+        }
+    }
+
+    @Test
     public void testTruncatedXmlDeclaration() throws Exception
     {
         // ends in the middle of the last character

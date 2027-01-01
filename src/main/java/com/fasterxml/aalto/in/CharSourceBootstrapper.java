@@ -219,12 +219,11 @@ public final class CharSourceBootstrapper
     protected boolean initialLoad(int minimum)
         throws IOException
     {
-        _inputPtr = 0;
-        _inputLast = 0;
-
-        if (_in == null) { // for block sources
+        if (_in == null) { // for block sources: nothing to load, retain position
             return false;
         }
+        _inputPtr = 0;
+        _inputLast = 0;
 
         while (_inputLast < minimum) {
             int count = _in.read(_inputBuffer, _inputLast,
