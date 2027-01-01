@@ -841,17 +841,27 @@ public abstract class AsyncByteScanner
     }
 
     /**
-     * Method called when text continues after one or more ']' characters (see
-     * {@link #_textBrackets}), to check that they do not start "]]>".
-     *
-     * @param next Next byte of text: something other than ']'
+     * Method called to check that ']' characters just handled (see {@link #_textBrackets})
+     * do not start "]]>". If there is no more input, check is left for the next call.
+     */
+    protected final void verifyTextAfterBrackets() throws XMLStreamException
+    {
+        if (_textBrackets > 0 && _inputPtr < _inputEnd) {
+            verifyTextAfterBrackets(_currentByte());
+        }
+    }
+
+    /**
+     * @param next Byte that follows ']' characters handled, if any
      */
     protected final void verifyTextAfterBrackets(byte next) throws XMLStreamException
     {
-        if (next == BYTE_GT && _textBrackets > 1) {
-            reportIllegalCDataEnd();
+        if (next != BYTE_RBRACKET) {
+            if (next == BYTE_GT && _textBrackets > 1) {
+                reportIllegalCDataEnd();
+            }
+            _textBrackets = 0;
         }
-        _textBrackets = 0;
     }
 
     /**
@@ -1244,13 +1254,6 @@ public abstract class AsyncByteScanner
      */
     private int handleXmlDeclaration() throws XMLStreamException
     {
-        // First: left-over CRs?
-        if (_pendingInput == PENDING_STATE_CR) {
-            if (!handlePartialCR()) {
-                return EVENT_INCOMPLETE;
-            }
-        }
-
         main_loop:
         while (_inputPtr < _inputEnd) {
             switch (_state) {
@@ -1581,17 +1584,11 @@ public abstract class AsyncByteScanner
     
     private int handleDTD() throws XMLStreamException
     {
-        // First: internal subset handles its own pending input (incl. CRs)
+        // Internal subset handles its own pending input (incl. CRs)
         if (_state == STATE_DTD_INT_SUBSET) {
             if (handleDTDInternalSubset(false)) { // got it!
                 _state = STATE_DTD_EXPECT_CLOSING_GT;
             } else {
-                return EVENT_INCOMPLETE;
-            }
-        }
-        // Then: left-over CRs?
-        if (_pendingInput == PENDING_STATE_CR) {
-            if (!handlePartialCR()) {
                 return EVENT_INCOMPLETE;
             }
         }

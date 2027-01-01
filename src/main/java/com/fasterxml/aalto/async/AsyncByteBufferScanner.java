@@ -1042,11 +1042,10 @@ public class AsyncByteBufferScanner
                     return _currToken; // i.e. EVENT_INCOMPLETE
                 }
                 byte b = _inputBuffer.get(_inputPtr++);
+                verifyTextAfterBrackets(b);
                 if (b == BYTE_LT) { // root element, comment, proc instr?
-                    _textBrackets = 0;
                     _state = STATE_TREE_SEEN_LT;
                 } else if (b == BYTE_AMP) {
-                    _textBrackets = 0;
                     _state = STATE_TREE_SEEN_AMP;
                 } else {
                     _nextEvent = CHARACTERS;
@@ -2077,9 +2076,6 @@ public class AsyncByteBufferScanner
         dummy_loop:
         do { // dummy loop, to allow break
             int c = (int) b & 0xFF;
-            if (_textBrackets > 0 && b != BYTE_RBRACKET) {
-                verifyTextAfterBrackets(b);
-            }
             switch (_charTypes.TEXT_CHARS[c]) {
             case XmlCharTypes.CT_INVALID:
                 c = handleInvalidXmlChar(c);
@@ -2188,9 +2184,7 @@ public class AsyncByteBufferScanner
         }
 
         // May have part of "]]>" from the preceding input
-        if (_textBrackets > 0 && _inputPtr < _inputEnd && _inputBuffer.get(_inputPtr) != BYTE_RBRACKET) {
-            verifyTextAfterBrackets(_inputBuffer.get(_inputPtr));
-        }
+        verifyTextAfterBrackets();
 
         final int[] TYPES = _charTypes.TEXT_CHARS;
         final ByteBuffer inputBuffer = _inputBuffer;
@@ -2325,10 +2319,7 @@ public class AsyncByteBufferScanner
                         ++count;
                     }
                     _textBrackets += count;
-                    // If input ended, need to check once there is more
-                    if (_inputPtr < _inputEnd) {
-                        verifyTextAfterBrackets(inputBuffer.get(_inputPtr));
-                    }
+                    verifyTextAfterBrackets();
                     // Nope. Need to output all brackets, then; except
                     // for one that can be left for normal output
                     while (--count > 0) {
@@ -2604,9 +2595,7 @@ public class AsyncByteBufferScanner
         }
 
         // May have part of "]]>" from the preceding input
-        if (_textBrackets > 0 && _inputPtr < _inputEnd && _inputBuffer.get(_inputPtr) != BYTE_RBRACKET) {
-            verifyTextAfterBrackets(_inputBuffer.get(_inputPtr));
-        }
+        verifyTextAfterBrackets();
 
         final int[] TYPES = _charTypes.TEXT_CHARS;
         final ByteBuffer inputBuffer = _inputBuffer;
@@ -2705,18 +2694,12 @@ public class AsyncByteBufferScanner
                 break;
             case XmlCharTypes.CT_RBRACKET: // ']]>'?
                 {
-                    // Let's then just count number of brackets --
-                    // in case they are not followed by '>'
-                    int count = 1;
+                    ++_textBrackets;
                     while (_inputPtr < _inputEnd && inputBuffer.get(_inputPtr) == BYTE_RBRACKET) {
                         ++_inputPtr; // to skip past bracket
-                        ++count;
+                        ++_textBrackets;
                     }
-                    _textBrackets += count;
-                    // If input ended, need to check once there is more
-                    if (_inputPtr < _inputEnd) {
-                        verifyTextAfterBrackets(inputBuffer.get(_inputPtr));
-                    }
+                    verifyTextAfterBrackets();
                 }
                 break;
                 

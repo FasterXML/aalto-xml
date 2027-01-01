@@ -522,19 +522,22 @@ public final class ByteSourceBootstrapper
         return true;
     }
 
-    protected void loadMore()
+    /**
+     * Method for loading more input, retaining unread bytes (if any): all bytes of a
+     * multi-byte character need to be in the buffer, since it may be pushed back.
+     */
+    private void loadMore(int minimum)
         throws IOException, XMLStreamException
     {
-        _inputProcessed += _inputLen;
-        _inputRowStart -= _inputLen;
-
-        _inputPtr = 0;
-        if (_in == null) { // block source
-            _inputLen = -1;
-        } else {
-            _inputLen = _in.read(_inputBuffer, 0, _inputBuffer.length);
+        if (_in != null) { // if null, buffer is owned by the caller, and there is no more
+            final int left = _inputLen - _inputPtr;
+            System.arraycopy(_inputBuffer, _inputPtr, _inputBuffer, 0, left);
+            _inputProcessed += _inputPtr;
+            _inputRowStart -= _inputPtr;
+            _inputPtr = 0;
+            _inputLen = left;
         }
-        if (_inputLen < 1) {
+        if (!ensureLoaded(minimum)) {
             reportEof();
         }
     }
@@ -672,7 +675,7 @@ public final class ByteSourceBootstrapper
         throws IOException, XMLStreamException
     {
         if (_inputPtr >= _inputLen) {
-            loadMore();
+            loadMore(1);
         }
         return _inputBuffer[_inputPtr++];
     }
@@ -744,30 +747,11 @@ public final class ByteSourceBootstrapper
     /**********************************************************************
      */
 
-    /**
-     * Method for loading more input when there is no complete multi-byte character left.
-     * All of its bytes need to be in the buffer, since it may be pushed back.
-     */
-    private void loadMultiByte() throws IOException, XMLStreamException
-    {
-        if (_in != null) { // if null, buffer is owned by the caller, and there is no more
-            final int left = _inputLen - _inputPtr;
-            System.arraycopy(_inputBuffer, _inputPtr, _inputBuffer, 0, left);
-            _inputProcessed += _inputPtr;
-            _inputRowStart -= _inputPtr;
-            _inputPtr = 0;
-            _inputLen = left;
-        }
-        if (!ensureLoaded(mBytesPerChar)) {
-            reportEof();
-        }
-    }
-
     protected int nextMultiByte()
         throws IOException, XMLStreamException
     {
         if ((_inputLen - _inputPtr) < mBytesPerChar) {
-            loadMultiByte();
+            loadMore(mBytesPerChar);
         }
         byte b = _inputBuffer[_inputPtr++];
         byte b2 = _inputBuffer[_inputPtr++];

@@ -187,22 +187,11 @@ public abstract class ByteBasedScanner
         ++_currRow;
     }
 
+    @Override
     protected final void setStartLocation() {
         _startRawOffset = _pastBytesOrChars + _inputPtr;
         _startRow = _currRow;
         _startColumn = _inputPtr - _rowStartOffset;
-    }
-
-    /**
-     * Method for setting start location of an event, when part of it has already been read.
-     *
-     * @param bytesRead Number of bytes of the event read: can not include linefeeds
-     */
-    protected final void setStartLocation(int bytesRead)
-    {
-        setStartLocation();
-        _startRawOffset -= bytesRead;
-        _startColumn -= bytesRead;
     }
     
     /*

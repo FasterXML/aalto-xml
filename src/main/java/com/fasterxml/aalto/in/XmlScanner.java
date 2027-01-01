@@ -348,6 +348,23 @@ public abstract class XmlScanner
     }
 
     /**
+     * Method for setting start location of an event to current location.
+     */
+    protected abstract void setStartLocation();
+
+    /**
+     * Method for setting start location of an event, when part of it has already been read.
+     *
+     * @param alreadyRead Number of bytes or chars of the event read: can not include linefeeds
+     */
+    protected final void setStartLocation(int alreadyRead)
+    {
+        setStartLocation();
+        _startRawOffset -= alreadyRead;
+        _startColumn -= alreadyRead;
+    }
+
+    /**
      * Method called at point when the parsing process has ended (either
      * by encountering end of the input, or via explicit close), and
      * buffers can and should be released.

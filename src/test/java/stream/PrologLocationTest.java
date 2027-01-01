@@ -4,7 +4,6 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
@@ -66,12 +65,7 @@ public class PrologLocationTest extends base.BaseTestCase
             final int off = decl.length();
             final String exp = "1@3:4:"+off+" 2@3:4:"+off+" 5@4:1:"+(off+8)+" end@4:9:"+(off+16)+" ";
             assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(doc))), enc);
-            assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(doc) {
-                @Override
-                public synchronized int read(byte[] b, int off, int len) {
-                    return super.read(b, off, Math.min(1, len));
-                }
-            })), enc);
+            assertEquals(exp, locations(newInputFactory().createXMLStreamReader(oneByteAtATime(doc))), enc);
         }
     }
 
@@ -116,12 +110,7 @@ public class PrologLocationTest extends base.BaseTestCase
                 new Stax2CharArraySource(("<x>\n"+xml+" ").toCharArray(), 4, xml.length()))), xml);
 
         // And then with input buffer ending at every position
-        assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(utf8) {
-            @Override
-            public synchronized int read(byte[] b, int off, int len) {
-                return super.read(b, off, Math.min(1, len));
-            }
-        })), xml);
+        assertEquals(exp, locations(newInputFactory().createXMLStreamReader(oneByteAtATime(utf8))), xml);
         assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new StringReader(xml) {
             @Override
             public int read(char[] b, int off, int len) throws IOException {
@@ -135,14 +124,18 @@ public class PrologLocationTest extends base.BaseTestCase
         final StringBuilder sb = new StringBuilder();
         int type;
         while ((type = sr.next()) != END_DOCUMENT) {
-            append(sb.append(type), sr.getLocation());
+            sb.append(type).append('@').append(locationDesc(sr.getLocation()));
         }
-        append(sb.append("end"), ((XMLStreamReader2) sr).getLocationInfo().getCurrentLocation());
-        return sb.toString();
+        return sb.append("end@").append(locationDesc(((XMLStreamReader2) sr).getLocationInfo().getCurrentLocation()))
+                .toString();
     }
 
-    private static void append(StringBuilder sb, Location loc) {
-        sb.append('@').append(loc.getLineNumber()).append(':').append(loc.getColumnNumber())
-            .append(':').append(loc.getCharacterOffset()).append(' ');
+    private static InputStream oneByteAtATime(byte[] data) {
+        return new ByteArrayInputStream(data) {
+            @Override
+            public synchronized int read(byte[] b, int off, int len) {
+                return super.read(b, off, Math.min(1, len));
+            }
+        };
     }
 }

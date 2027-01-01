@@ -85,6 +85,13 @@ public abstract class BaseTestCase
         mTokenTypes.put(AsyncXMLStreamReader.EVENT_INCOMPLETE, "Async.EVENT_INCOMPLETE");
     }
 
+    /**
+     * @return Location as "line:column:offset "
+     */
+    protected static String locationDesc(Location loc) {
+        return loc.getLineNumber()+":"+loc.getColumnNumber()+":"+loc.getCharacterOffset()+" ";
+    }
+
     protected static String tokenTypeDesc(int tt)
     {
         String desc = (String) mTokenTypes.get(Integer.valueOf(tt));

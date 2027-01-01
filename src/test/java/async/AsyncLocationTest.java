@@ -3,7 +3,6 @@ package async;
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
 
-import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
@@ -22,8 +21,6 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
     private final static String DOC = "<root>\n<a/>\r\n <b\n/>\r<c/><!--\n--><d/></root>";
 
     private final static String DOC_LOCATIONS = "root@1:1:0 a@2:1:7 b@3:2:14 c@5:1:20 d@6:4:32 ";
-
-    private final static String[] LINEFEEDS = { "\n", "\r", "\r\n" };
 
     // Each chunk at the start of its own array/buffer
     @Test
@@ -97,13 +94,6 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
         verifyLineCounts("<?target%% %data%?><root/>");
     }
 
-    private void verifyLineCounts(String template) throws Exception
-    {
-        for (String linefeed : LINEFEEDS) {
-            verifyLineCount(template, linefeed);
-        }
-    }
-
     private void verifyElementLocations(boolean slices) throws Exception
     {
         final byte[] xml = utf8(DOC);
@@ -174,14 +164,10 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
             }
             prev = type;
         }
-        return sb.append("end@").append(toString(sr.getLocationInfo().getCurrentLocation())).toString();
+        return sb.append("end@").append(locationDesc(sr.getLocationInfo().getCurrentLocation())).toString();
     }
 
     private static String locationOf(XMLStreamReader sr) {
-        return toString(sr.getLocation());
-    }
-
-    private static String toString(Location loc) {
-        return loc.getLineNumber()+":"+loc.getColumnNumber()+":"+loc.getCharacterOffset()+" ";
+        return locationDesc(sr.getLocation());
     }
 }

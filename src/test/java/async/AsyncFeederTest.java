@@ -70,9 +70,7 @@ public class AsyncFeederTest extends AsyncChunkedTestBase
     @Test
     public void testLineCountInTree() throws Exception
     {
-        for (String lf : new String[] { "\n", "\r", "\r\n" }) {
-            verifyLineCount("<root%xmlns='%u%'%a%=%'%b%'%>%text%<leaf%/>%<![CDATA[%a%]]>%<!--%a%-->%</root%>", lf);
-        }
+        verifyLineCounts("<root%xmlns='%u%'%a%=%'%b%'%>%text%<leaf%/>%<![CDATA[%a%]]>%<!--%a%-->%</root%>");
     }
 
     @Test
