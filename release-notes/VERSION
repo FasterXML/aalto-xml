@@ -27,6 +27,10 @@ Project: aalto-xml
   UTF-32 documents when creating a blocking reader
  (also: conflicting JDK aliases of UTF-16 and UTF-32 encodings, like `X-UTF-16LE`)
  (fix contributed by @Sense-Uesugi)
+#153: Parsing a `Stax2ByteArraySource` with UTF-16, UTF-32 or other
+  Reader-based decoders can fail with a NullPointerException or allow
+  a later parse to overwrite the caller's array
+ (fix contributed by @Aschenbath)
 #156: Blocking parser fails on, or misinterprets, processing instructions in internal
   DTD subset that contain quotes or markup delimiters
  (also: white space in namespace URIs is now normalized to spaces; control characters

@@ -85,9 +85,10 @@ public class Utf32Reader
     {
         InputStream in = mIn;
 
+        // Must be called before clearing mIn, which indicates buffer ownership
+        freeBuffers();
         if (in != null) {
             mIn = null;
-            freeBuffers();
             in.close();
         }
     }
@@ -154,8 +155,7 @@ public class Utf32Reader
 
         byte[] buf = mBuffer;
 
-        main_loop:
-        while (outPtr < len) {
+        while (outPtr < len && (mLength - mPtr) >= 4) {
             int ptr = mPtr;
             int ch;
 
@@ -183,7 +183,7 @@ public class Utf32Reader
                     // Room for second part?
                     if (outPtr >= len) { // nope
                         mSurrogate = (char) ch;
-                        break main_loop;
+                        break;
                     }
                 } else { // in 16-bit range... just need validity checks
                     if (ch < 0xE000) {
@@ -194,9 +194,6 @@ public class Utf32Reader
                 }
             }
             cbuf[outPtr++] = (char) ch;
-            if (mPtr >= mLength) {
-                break main_loop;
-            }
         }
         
         len = outPtr - start;
@@ -221,6 +218,16 @@ public class Utf32Reader
         throws IOException
     {
         mByteCount += (mLength - available);
+
+        // [aalto-xml#153] A byte array has no more input. Check for a
+        // partial character before moving any bytes in the caller's array.
+        if (mIn == null) {
+            freeBuffers();
+            if (available > 0) {
+                reportUnexpectedEOF(available, 4);
+            }
+            return false;
+        }
 
         // Bytes that need to be moved to the beginning of buffer?
         if (available > 0) {
@@ -270,7 +277,8 @@ public class Utf32Reader
         byte[] buf = mBuffer;
         if (buf != null) {
             mBuffer = null;
-            if (mConfig != null) {
+            // Only stream input uses a buffer allocated by Aalto.
+            if (mIn != null && mConfig != null) {
                 mConfig.freeFullBBuffer(buf);
             }
         }

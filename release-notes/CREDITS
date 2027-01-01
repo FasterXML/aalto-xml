@@ -2,8 +2,7 @@ Here are people who have contributed to the development of Aalto XML processor.
 (version numbers in brackets indicate release in which the problem was fixed)
 
 Tatu Saloranta, tatu.saloranta@iki.fi: author
- * Reported #152: Misleading error for single-byte declarations in UTF-16/32 documents
-  (1.5.0)
+ * All fixes not credited to others
 
 Adam Retter (@adamretter)
 
@@ -75,4 +74,8 @@ Lukas Wilke (@wilu-soptim)
 
 @Sense-Uesugi
  * Contributed fix for #152: Misleading error for single-byte declarations in UTF-16/32 documents
+  (1.5.0)
+
+@Aschenbath
+ * Contributed fix for #153: Parsing a byte array can fail or overwrite the caller's data
   (1.5.0)
