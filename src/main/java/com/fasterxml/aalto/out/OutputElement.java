@@ -138,7 +138,8 @@ final class OutputElement
     protected OutputElement reuseAsChild(OutputElement parent, WName name)
     {
         OutputElement poolHead = _parent;
-        relink(parent, name, _defaultNsURI);
+        // note: must use binding from parent, not from earlier use of this instance
+        relink(parent, name, parent._defaultNsURI);
         return poolHead;
     }
 
@@ -234,7 +235,9 @@ final class OutputElement
     }
 
     public QName getQName() {
-        return new QName(_uri, _name.getLocalName(), _name.getPrefix());
+        String prefix = _name.getPrefix();
+        // QName does not accept null as prefix
+        return new QName(_uri, _name.getLocalName(), (prefix == null) ? "" : prefix);
     }
 
     /*

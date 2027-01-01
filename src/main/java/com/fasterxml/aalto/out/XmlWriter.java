@@ -479,4 +479,27 @@ public abstract class XmlWriter
         String msg = MessageFormat.format(format, new Object[] { arg });
         throwOutputError(msg);
     }
+
+    protected final void throwUnpairedSurrogate(int code)
+        throws IOException
+    {
+        // Let's flush to make debugging easier
+        flush();
+        throw new IOException("Unpaired surrogate character (0x"+Integer.toHexString(code)+")");
+    }
+
+    protected final int calcSurrogate(int surr1, int surr2, String context)
+        throws XMLStreamException
+    {
+        // First is known to be valid, but how about the other?
+        if (surr2 < SURR2_FIRST || surr2 > SURR2_LAST) {
+            String msg = "Incomplete surrogate pair"+context+": first char 0x"+Integer.toHexString(surr1)+", second 0x"+Integer.toHexString(surr2);
+            reportNwfContent(msg);
+        }
+        int c = 0x10000 + ((surr1 - SURR1_FIRST) << 10) + (surr2 - SURR2_FIRST);
+        if (c > XmlConsts.MAX_UNICODE_CHAR) { // illegal, as per RFC 3629
+            reportInvalidChar(c);
+        }
+        return c;
+    }
 }

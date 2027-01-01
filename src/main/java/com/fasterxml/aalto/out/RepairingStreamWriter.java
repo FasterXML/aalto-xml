@@ -365,7 +365,7 @@ public final class RepairingStreamWriter
             WName name = _symbols.findSymbol(localName);
             _writeStartTag(name, isEmpty, null);
             if (!_currElem.hasEmptyDefaultNs()) { // is bound, need to rebind...
-                _writeDefaultNamespace(nsURI);
+                _writeDefaultNamespace(""); // note: nsURI may be null
                 // also: changes default ns of curr elem etc:
                 _currElem.setDefaultNsURI("");
             }

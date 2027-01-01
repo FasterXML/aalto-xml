@@ -554,7 +554,7 @@ public final class AttributeCollector
             end = _valueOffsets[index];
         }
         int len = end-start;
-        dec.init(v, true, _valueBuffer, start, end, /* addl segments */  null);
+        dec.init(v, true, _valueBuffer, start, len, /* addl segments */  null);
         try {
             return dec.decodeCompletely();
         } catch (IllegalArgumentException iae) {

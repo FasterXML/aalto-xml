@@ -1206,7 +1206,11 @@ public abstract class StreamWriterBase
         _verifyWriteDTD();
         _dtdRootElemName = rootName;
         try {
-            _xmlWriter.writeDTD(_symbols.findSymbol(rootName), systemId, publicId, internalSubset);
+            // Name components are verified separately, so need to split qualified name
+            int ix = rootName.indexOf(':');
+            WName name = (ix < 0) ? _symbols.findSymbol(rootName)
+                : _symbols.findSymbol(rootName.substring(0, ix), rootName.substring(ix+1));
+            _xmlWriter.writeDTD(name, systemId, publicId, internalSubset);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
         }
@@ -1219,12 +1223,13 @@ public abstract class StreamWriterBase
     @Override
     public void writeFullEndElement() throws XMLStreamException
     {
-        if (_stateStartElementOpen && _stateEmptyElement) {
+        if (_stateStartElementOpen) {
+            // Explicit empty element (created by calling writeEmptyElement) is
+            // not affected: it is completed, and its parent is what gets closed.
+            // Otherwise need to complete the start tag to force separate end tag
+            boolean isEmpty = _stateEmptyElement;
             _stateEmptyElement = false;
-            /* The open element was an empty element (created via
-             * explicit call using writeEmptyElement); not affected
-             */
-            _closeStartElement(true);
+            _closeStartElement(isEmpty);
         }
         writeEndElement();
     }
@@ -1292,7 +1297,8 @@ public abstract class StreamWriterBase
 
     @Override
     public QName getCurrentElementName() {
-        return _currElem.getQName();
+        // Virtual root (in prolog or epilog) has no name
+        return _currElem.isRoot() ? null : _currElem.getQName();
     }
 
     // already part of NamespaceContext impl above...
@@ -1679,7 +1685,9 @@ public abstract class StreamWriterBase
         // Need to finish an open start element?
         if (_stateStartElementOpen) {
             _closeStartElement(_stateEmptyElement);
-        } else if (_state == State.PROLOG) {
+        }
+        // Note: closing an empty root element (above) moves state to epilog
+        if (_state == State.PROLOG) {
             _verifyRootElement(prefix, localName);
         } else if (_state == State.EPILOG) {
             if (_cfgCheckStructure) {

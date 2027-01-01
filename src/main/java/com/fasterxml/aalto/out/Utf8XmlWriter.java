@@ -55,6 +55,8 @@ public final class Utf8XmlWriter
         }
         if (_surrogate != 0) {
             outputSurrogates(_surrogate, cbuf[offset]);
+            // reset the temporary surrogate storage
+            _surrogate = 0;
             ++offset;
             --len;
         }

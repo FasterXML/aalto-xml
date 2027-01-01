@@ -77,6 +77,13 @@ public final class CharXmlWriter
 
     protected final int _outputBufferLen;
 
+    /**
+     * First half of a surrogate pair that has to be output as a character
+     * entity, but for which the second half has not yet been received: pair
+     * may be split between buffers, or calls to write textual content.
+     */
+    private int _surrogate = 0;
+
     /*
     ////////////////////////////////////////////////
     // Encoding/escaping configuration
@@ -214,6 +221,9 @@ public final class CharXmlWriter
         if (_out == null) {
             return;
         }
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
 
         // First; is the new request small or not? If yes, needs to be buffered
         if (len < mSmallWriteSize) { // yup
@@ -257,6 +267,9 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
+        }
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
         }
 
         // First; is the new request small or not? If yes, needs to be buffered
@@ -305,6 +318,9 @@ public final class CharXmlWriter
     public final void writeCDataStart()
         throws IOException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         fastWriteRaw("<![CDATA[");
     }
 
@@ -317,6 +333,9 @@ public final class CharXmlWriter
     public final void writeCommentStart()
         throws IOException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         fastWriteRaw("<!--");
     }
 
@@ -505,6 +524,11 @@ public final class CharXmlWriter
         if (_out == null) {
             return;
         }
+        if (_surrogate != 0 && len > 0) {
+            outputPendingSurrogate(cbuf[offset]);
+            ++offset;
+            --len;
+        }
 
         len += offset; // will now mark the end, not length
 
@@ -562,7 +586,7 @@ public final class CharXmlWriter
                     break;
                 }
             } else if (ch >= mEncHighChar) {
-                writeAsEntity(ch);
+                offset = writeNonEncodable(ch, cbuf, offset, len);
                 continue main_loop;
             }
             if (_outputPtr >= _outputBufferLen) {
@@ -602,6 +626,9 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
+        }
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
         }
 
         len += offset; // will now mark the end, not length
@@ -754,6 +781,9 @@ public final class CharXmlWriter
                          String internalSubset)
         throws IOException, XMLStreamException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         fastWriteRaw("<!DOCTYPE ");
         /* Since the root name isn't reall namespace aware in
          * any mode (could require it to have at most one colon,
@@ -787,6 +817,9 @@ public final class CharXmlWriter
     public void writeEntityReference(WName name)
         throws IOException, XMLStreamException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         fastWriteRaw('&');
         writeName(name);
         fastWriteRaw(';');
@@ -820,6 +853,9 @@ public final class CharXmlWriter
     public int writePI(WName target, String data)
         throws IOException, XMLStreamException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         fastWriteRaw('<', '?');
         writeName(target);
 
@@ -924,6 +960,9 @@ public final class CharXmlWriter
     public void writeStartTagStart(WName name)
         throws IOException, XMLStreamException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         int ptr = _outputPtr;
         int len = name.serializedLength();
         if ((ptr + len + 1) > _outputBufferLen) {
@@ -974,6 +1013,9 @@ public final class CharXmlWriter
     public void writeEndTag(WName name)
         throws IOException, XMLStreamException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         int ptr = _outputPtr;
         int len = name.serializedLength();
         if ((ptr + len + 3) > _outputBufferLen) {
@@ -1016,6 +1058,9 @@ public final class CharXmlWriter
         int len = (value == null) ? 0 : value.length();
         if (len > 0) {
             writeAttrValue(value, len);
+            if (_surrogate != 0) {
+                throwUnpairedSurrogate();
+            }
         }
         fastWriteRaw('"');
     }
@@ -1033,6 +1078,9 @@ public final class CharXmlWriter
 
         if (vlen > 0) {
             writeAttrValue(value, offset, vlen);
+            if (_surrogate != 0) {
+                throwUnpairedSurrogate();
+            }
         }
         fastWriteRaw('"');
     }
@@ -1058,6 +1106,11 @@ public final class CharXmlWriter
     {
         if (_out == null) {
             return;
+        }
+        if (_surrogate != 0 && len > 0) {
+            outputPendingSurrogate(cbuf[offset]);
+            ++offset;
+            --len;
         }
         // Fast or slow?
         if ((_outputPtr + len) > _outputBufferLen) { // slow
@@ -1110,11 +1163,13 @@ public final class CharXmlWriter
                     _outputBuffer[_outputPtr++] = ch;
                     continue main_loop;
                 }
+                writeAsEntity(ch);
             } else if (ch < mEncHighChar) {
                 _outputBuffer[_outputPtr++] = ch;
                 continue main_loop;
+            } else {
+                offset = writeNonEncodable(ch, cbuf, offset, len);
             }
-            writeAsEntity(ch);
 
             /* Invariant regarding output buffer length might not hold
              * any more? (due to escaping)
@@ -1177,7 +1232,7 @@ public final class CharXmlWriter
                     break;
                 }
             } else if (ch >= mEncHighChar) {
-                writeAsEntity(ch);
+                offset = writeNonEncodable(ch, cbuf, offset, len);
                 continue main_loop;
             }
             if (_outputPtr >= _outputBufferLen) {
@@ -1197,6 +1252,9 @@ public final class CharXmlWriter
     public void writeTypedValue(AsciiValueEncoder enc)
         throws IOException, XMLStreamException
     {
+        if (_surrogate != 0) {
+            throwUnpairedSurrogate();
+        }
         int free = _outputBufferLen - _outputPtr;
         if (enc.bufferNeedsFlush(free)) {
             flush();
@@ -1460,6 +1518,44 @@ public final class CharXmlWriter
             fastWriteRaw(' ');
         }
         fastWriteRaw("-->");
+    }
+
+    /**
+     * Method called to output a character that can not be expressed natively
+     * using the encoding, in content that allows character entities. Surrogate
+     * pairs need to be combined, as they must be output as a single entity.
+     *
+     * @return Input offset after handling the character: one more than what
+     *   was passed in if second half of a surrogate pair was also consumed
+     */
+    private final int writeNonEncodable(int ch, char[] cbuf, int offset, int end)
+        throws IOException, XMLStreamException
+    {
+        if (ch < SURR1_FIRST || ch > SURR2_LAST) {
+            writeAsEntity(ch);
+            return offset;
+        }
+        _surrogate = ch;
+        if (offset < end) { // otherwise need to wait for the second half
+            outputPendingSurrogate(cbuf[offset++]);
+        }
+        return offset;
+    }
+
+    private final void outputPendingSurrogate(int surr2)
+        throws IOException, XMLStreamException
+    {
+        int surr1 = _surrogate;
+        _surrogate = 0;
+        writeAsEntity(calcSurrogate(surr1, surr2, " in content"));
+    }
+
+    private final void throwUnpairedSurrogate()
+        throws IOException
+    {
+        int surr = _surrogate;
+        _surrogate = 0;
+        throwUnpairedSurrogate(surr);
     }
 
     protected final void writeAsEntity(int c)
