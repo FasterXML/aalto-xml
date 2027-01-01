@@ -23,6 +23,10 @@ Project: aalto-xml
   encoding
  (NOTE: such documents are now rejected, even if content is all ASCII)
 #150: Async parser rejects DOCTYPE with internal subset but no external identifier
+#152: Report conflicting single-byte encoding declarations in UTF-16 and
+  UTF-32 documents when creating a blocking reader
+ (also: conflicting JDK aliases of UTF-16 and UTF-32 encodings, like `X-UTF-16LE`)
+ (fix contributed by @Sense-Uesugi)
 #153: Parsing a `Stax2ByteArraySource` with UTF-16, UTF-32 or other
   Reader-based decoders can fail with a NullPointerException or allow
   a later parse to overwrite the caller's array

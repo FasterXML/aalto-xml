@@ -16,6 +16,7 @@
 package com.fasterxml.aalto.in;
 
 import java.io.*;
+import java.nio.charset.Charset;
 
 import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
@@ -382,36 +383,47 @@ public final class ByteSourceBootstrapper
         throws XMLStreamException
     {
         enc = CharsetNames.normalize(enc);
+        // Name to use for error reporting
+        final String id = enc;
+        if (mBytesPerChar > 1) {
+            // [aalto-xml#152]: may be a JDK alias for one of UTF-16/32 variants
+            enc = _resolveUnicodeAlias(enc);
+        }
 
         // Let's actually verify we got matching information:
         if (enc == CharsetNames.CS_UTF8) {
-            verifyEncoding(enc, 1);
+            verifyEncoding(id, 1);
         } else if (enc == CharsetNames.CS_ISO_LATIN1) {
-            verifyEncoding(enc, 1);
+            verifyEncoding(id, 1);
         } else if (enc == CharsetNames.CS_US_ASCII) {
-            verifyEncoding(enc, 1);
+            verifyEncoding(id, 1);
         } else if (enc == CharsetNames.CS_UTF16) {
             // BOM should be obligatory, to know the ordering?
             // For now, let's not enforce that though.
             //if (!mHadBOM) {
             //reportMissingBOM(enc);
             //}
-            verifyEncoding(enc, 2);
+            verifyEncoding(id, 2);
         } else if (enc == CharsetNames.CS_UTF16LE) {
-            verifyEncoding(enc, 2, false);
+            verifyEncoding(id, 2, false);
         } else if (enc == CharsetNames.CS_UTF16BE) {
-            verifyEncoding(enc, 2, true);
+            verifyEncoding(id, 2, true);
 
         } else if (enc == CharsetNames.CS_UTF32) {
             // Do we require a BOM here? we can live without it...
             //if (!mHadBOM) {
             //    reportMissingBOM(enc);
             //}
-            verifyEncoding(enc, 4);
+            verifyEncoding(id, 4);
         } else if (enc == CharsetNames.CS_UTF32LE) {
-            verifyEncoding(enc, 4, false);
+            verifyEncoding(id, 4, false);
         } else if (enc == CharsetNames.CS_UTF32BE) {
-            verifyEncoding(enc, 4, true);
+            verifyEncoding(id, 4, true);
+        } else if (mBytesPerChar > 1) {
+            // [aalto-xml#152]: other single-byte encodings can not match either
+            if (_isSingleByteEncoding(enc)) {
+                verifyEncoding(id, 1);
+            }
         }
         // [aalto-xml#148]: Single-byte BOM is definite indication of UTF-8: must not
         // switch to another encoding (including ones not specifically checked above)
@@ -419,6 +431,59 @@ public final class ByteSourceBootstrapper
             reportXmlProblem("Declared encoding '"+enc+"' conflicts with UTF-8 byte order mark");
         }
         return enc;
+    }
+
+    /**
+     * Method for resolving names of UTF-16 and UTF-32 variants that only the JDK
+     * knows about (like "Unicode" or "X-UTF-16LE") to matching {@link CharsetNames}
+     * constants. Variants that require BOM need no separate handling since BOM,
+     * if any, has already been consumed.
+     *
+     * @return Canonical name for UTF-16/32 variants; {@code enc} as-is for others
+     */
+    private static String _resolveUnicodeAlias(String enc)
+    {
+        final Charset cs = _findCharset(enc);
+        if (cs != null) {
+            switch (cs.name()) {
+            case "UTF-16":
+                return CharsetNames.CS_UTF16;
+            case "UTF-16BE":
+                return CharsetNames.CS_UTF16BE;
+            case "UTF-16LE":
+            case "x-UTF-16LE-BOM":
+                return CharsetNames.CS_UTF16LE;
+            case "UTF-32":
+                return CharsetNames.CS_UTF32;
+            case "UTF-32BE":
+            case "X-UTF-32BE-BOM":
+                return CharsetNames.CS_UTF32BE;
+            case "UTF-32LE":
+            case "X-UTF-32LE-BOM":
+                return CharsetNames.CS_UTF32LE;
+            default:
+            }
+        }
+        return enc;
+    }
+
+    private static boolean _isSingleByteEncoding(String enc)
+    {
+        final Charset cs = _findCharset(enc);
+        return (cs != null) && cs.canEncode() && (cs.newEncoder().maxBytesPerChar() == 1.0f);
+    }
+
+    /**
+     * @return Charset for given name, if supported by the JDK; {@code null} if not
+     *   (in which case caller is to leave reporting to where decoder is constructed)
+     */
+    private static Charset _findCharset(String enc)
+    {
+        try {
+            return Charset.forName(enc);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /*
