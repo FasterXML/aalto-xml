@@ -4,7 +4,7 @@ Project: aalto-xml
 = Releases
 ------------------------------------------------------------------------
 
-1.5.0 (not yet released)
+1.5.0 (01-Jan-2027)
 
 #134: `XMLStreamWriter2.writeSpace()` does not close open start tag
  (reported by Lukas W)
