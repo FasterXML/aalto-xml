@@ -43,7 +43,6 @@ public abstract class ByteBasedScanner
 
     // White-space:
 
-    final protected static byte BYTE_NULL = (byte) 0;
     final protected static byte BYTE_SPACE = (byte) ' ';
     final protected static byte BYTE_LF = (byte) '\n';
     final protected static byte BYTE_CR = (byte) '\r';
