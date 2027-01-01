@@ -123,8 +123,9 @@ public abstract class ByteBasedScanner
     protected ByteBasedScanner(ReaderConfig cfg)
     {
         super(cfg);
-        _pastBytesOrChars = 0; // should it be passed by caller?
-        _rowStartOffset = 0; // should probably be passed by caller...
+        // NOTE: bootstrapper may change these, see `initLocation()`
+        _pastBytesOrChars = 0;
+        _rowStartOffset = 0;
     }
 
 //    @Override protected abstract void _releaseBuffers();

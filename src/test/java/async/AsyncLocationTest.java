@@ -62,6 +62,7 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
     {
         final String tail = "% <!--%a-->%%<?pi%a%?>%<root>%</root>% % <!--a-->%<?pi?>%";
         verifySameAsBlocking("<?xml version='1.0'?>"+tail);
+        verifySameAsBlocking("<?xml%version%=%'1.0'%encoding%=%'UTF-8'%standalone%=%'yes'%?>"+tail);
         verifySameAsBlocking("<?xml version='1.0'?>%<!DOCTYPE%root%SYSTEM%'s%y%%s'%[%<!--%a-->%<!ELEMENT root%ANY>%]%>"+tail);
         verifySameAsBlocking("<?xml version='1.0'?>%<!DOCTYPE%root%PUBLIC%'%p%%ub%'%'%sys'%>"+tail);
         verifySameAsBlocking("<?xml version='1.0'?>%<!DOCTYPE%root%>"+tail);

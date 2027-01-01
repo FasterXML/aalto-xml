@@ -2,12 +2,15 @@ package stream;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import org.codehaus.stax2.XMLStreamReader2;
+import org.codehaus.stax2.io.Stax2ByteArraySource;
+import org.codehaus.stax2.io.Stax2CharArraySource;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,17 +48,74 @@ public class PrologLocationTest extends base.BaseTestCase
                 "11@1:1:0 1@4:4:35 2@4:4:35 end@4:11:42 ");
     }
 
+    // Declaration is handled separately, before the rest of document
+    @Test
+    public void testLinefeedsInXmlDeclaration() throws Exception
+    {
+        verifyLocations("<?xml\nversion='1.0'\r\n\rstandalone='yes'\n ?><root/>\n<!--a-->",
+                "1@5:4:42 2@5:4:42 5@6:1:50 end@6:9:58 ");
+    }
+
+    // Encodings other than UTF-8 decoded separately: offsets in characters, not bytes
+    @Test
+    public void testXmlDeclarationWithOtherEncodings() throws Exception
+    {
+        for (String enc : new String[] { "ISO-8859-2", "UTF-16BE", "UTF-16LE", "UTF-32BE" }) {
+            final String decl = "<?xml version='1.0'\n encoding='"+enc+"'\n ?>";
+            final byte[] doc = (decl+"<root/>\n<!--a-->").getBytes(enc);
+            final int off = decl.length();
+            final String exp = "1@3:4:"+off+" 2@3:4:"+off+" 5@4:1:"+(off+8)+" end@4:9:"+(off+16)+" ";
+            assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(doc))), enc);
+            assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(doc) {
+                @Override
+                public synchronized int read(byte[] b, int off, int len) {
+                    return super.read(b, off, Math.min(1, len));
+                }
+            })), enc);
+        }
+    }
+
+    @Test
+    public void testTruncatedXmlDeclaration() throws Exception
+    {
+        // ends in the middle of the last character
+        final byte[] doc = Arrays.copyOf("<?xml version='1.0' ".getBytes("UTF-16BE"), 39);
+        try {
+            newInputFactory().createXMLStreamReader(new ByteArrayInputStream(doc));
+            fail("Should not pass");
+        } catch (XMLStreamException e) {
+            verifyException(e, "Unexpected end-of-input in xml declaration");
+        }
+    }
+
+    // Byte order mark included in offset, but not in column
+    @Test
+    public void testByteOrderMark() throws Exception
+    {
+        for (String decl : new String[] { "", "<?xml version='1.0'?>" }) {
+            final String xml = "\uFEFF"+decl+"<root/>";
+            final int len = decl.length();
+            assertEquals("1@1:"+(len+1)+":"+(len+3)+" 2@1:"+(len+1)+":"+(len+3)+" end@1:"+(len+8)+":"+(len+10)+" ",
+                    locations(newInputFactory().createXMLStreamReader(
+                            new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)))), xml);
+            assertEquals("1@1:"+(len+1)+":"+(len+1)+" 2@1:"+(len+1)+":"+(len+1)+" end@1:"+(len+8)+":"+(len+8)+" ",
+                    locations(newInputFactory().createXMLStreamReader(new StringReader(xml))), xml);
+        }
+    }
+
     private void verifyLocations(String xml, String exp) throws Exception
     {
         final byte[] utf8 = xml.getBytes(StandardCharsets.UTF_8);
         assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(utf8))), xml);
         assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new StringReader(xml))), xml);
 
-        // And then with input buffer ending at every position. But not within XML declaration:
-        // offset would not include the part of declaration in preceding buffers
-        if (xml.startsWith("<?xml")) {
-            return;
-        }
+        // Slices of bigger arrays
+        assertEquals(exp, locations(newInputFactory().createXMLStreamReader(
+                new Stax2ByteArraySource(("<x>\n"+xml+" ").getBytes(StandardCharsets.UTF_8), 4, utf8.length))), xml);
+        assertEquals(exp, locations(newInputFactory().createXMLStreamReader(
+                new Stax2CharArraySource(("<x>\n"+xml+" ").toCharArray(), 4, xml.length()))), xml);
+
+        // And then with input buffer ending at every position
         assertEquals(exp, locations(newInputFactory().createXMLStreamReader(new ByteArrayInputStream(utf8) {
             @Override
             public synchronized int read(byte[] b, int off, int len) {
