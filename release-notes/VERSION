@@ -46,6 +46,9 @@ Project: aalto-xml
   `XMLStreamReader` fails
 #165: Fix multiple stream writer problems, extend writer test coverage
 #166: Stream writer may use undeclared namespace prefix after `writeEmptyElement()`
+ (NOTE: non-repairing writer now throws exception if namespace is only declared by
+  the preceding empty element: call `setPrefix()` after that declaration, or
+  pass prefix explicitly)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
