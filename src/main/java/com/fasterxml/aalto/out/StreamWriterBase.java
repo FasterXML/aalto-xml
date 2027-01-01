@@ -1543,7 +1543,7 @@ public abstract class StreamWriterBase
     {
         WName name = _symbols.findSymbol("xmlns");
         try {
-            _xmlWriter.writeAttribute(name, uri);
+            _xmlWriter.writeAttribute(name, (uri == null) ? "" : uri);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
         }

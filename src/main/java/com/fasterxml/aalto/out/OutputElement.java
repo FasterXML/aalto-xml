@@ -228,7 +228,8 @@ final class OutputElement
      */
 
     public void setDefaultNsURI(String uri) {
-        _defaultNsURI = uri;
+        // null means "no namespace": canonicalize, as bindings are compared to this value
+        _defaultNsURI = (uri == null) ? "" : uri;
     }
 
     public String generatePrefix(NamespaceContext rootNsContext, String prefixBase, int[] seqArr)

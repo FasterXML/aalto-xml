@@ -263,6 +263,34 @@ public class TestNamespaceCopying
         + "<child><p:leaf/><leaf/><p:leaf/></child></p:root>", sw.toString());
   }
 
+  /**
+   * Passing null as default namespace means "no namespace", same as empty String
+   */
+  @Test
+  public void testNonRepairingNullDefaultNamespace() throws Exception {
+    for (int i = 0; i < 2; ++i) {
+      StringWriter sw = new StringWriter();
+      ByteArrayOutputStream bos = new ByteArrayOutputStream();
+      XMLStreamWriter2 w = (i == 0) ? getNonRepairingWriter(sw, true)
+          : getNonRepairingWriter(bos, "UTF-8", true);
+      w.writeStartElement("", "root", "urn:def");
+      w.writeDefaultNamespace("urn:def");
+      w.writeStartElement("", "a", "");
+      w.writeDefaultNamespace(null);
+      // Lookups need to work, too
+      assertEquals("", w.getNamespaceContext().getNamespaceURI(""));
+      assertNull(w.getPrefix("urn:def"));
+      w.writeEmptyElement("", "b");
+      w.writeEndElement();
+      w.setDefaultNamespace(null);
+      assertNull(w.getPrefix("urn:def"));
+      w.writeEndElement();
+      w.close();
+      assertEquals("<root xmlns=\"urn:def\"><a xmlns=\"\"><b/></a></root>",
+          (i == 0) ? sw.toString() : bos.toString("UTF-8"));
+    }
+  }
+
   @Test
   public void testNonRepairingUnboundURIs() throws Exception {
     XMLStreamWriter2 w = getNonRepairingWriter(new StringWriter(), true);
