@@ -72,7 +72,17 @@ final class OutputElement
      */
     //NamespaceContext _rootNsContext;
 
+    /**
+     * Default namespace as used for looking up bindings: includes hints given by
+     * calling <code>setDefaultNamespace()</code>, which are not output
+     */
     private String _defaultNsURI = "";
+
+    /**
+     * Default namespace that is in effect in the output, based on
+     * declarations written for this element and its ancestors.
+     */
+    private String _declaredDefaultNsURI = "";
 
     private NsBinder _nsBinder = null;
 
@@ -100,6 +110,7 @@ final class OutputElement
         _uri = uri;
         _nsBinder = binder;
         _defaultNsURI = parent._defaultNsURI;
+        _declaredDefaultNsURI = parent._declaredDefaultNsURI;
     }
 
     protected static OutputElement createRoot()
@@ -142,6 +153,7 @@ final class OutputElement
         _parent = parent;
         _nsBinder = parent._nsBinder;
         _defaultNsURI = parent._defaultNsURI;
+        _declaredDefaultNsURI = parent._declaredDefaultNsURI;
     }
 
     /**
@@ -155,6 +167,7 @@ final class OutputElement
         _uri = uri;
         _nsBinder = parent._nsBinder;
         _defaultNsURI = parent._defaultNsURI;
+        _declaredDefaultNsURI = parent._declaredDefaultNsURI;
     }
 
     /**
@@ -208,8 +221,8 @@ final class OutputElement
         return (_uri == null) ? "" : _uri;
     }
 
-    public String getDefaultNsURI() {
-        return _defaultNsURI;
+    public String getDeclaredDefaultNsURI() {
+        return _declaredDefaultNsURI;
     }
 
     public boolean hasEmptyDefaultNs() {
@@ -230,6 +243,10 @@ final class OutputElement
     public void setDefaultNsURI(String uri) {
         // null means "no namespace": canonicalize, as bindings are compared to this value
         _defaultNsURI = (uri == null) ? "" : uri;
+    }
+
+    public void setDeclaredDefaultNsURI(String uri) {
+        _declaredDefaultNsURI = uri;
     }
 
     public String generatePrefix(NamespaceContext rootNsContext, String prefixBase, int[] seqArr)

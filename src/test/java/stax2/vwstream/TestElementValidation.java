@@ -3,10 +3,14 @@ package stax2.vwstream;
 import java.io.*;
 import java.util.*;
 
+import javax.xml.namespace.QName;
 import javax.xml.stream.*;
 
+import org.codehaus.stax2.XMLStreamReader2;
 import org.codehaus.stax2.XMLStreamWriter2;
 import org.codehaus.stax2.validation.*;
+
+import com.fasterxml.aalto.out.StreamWriterBase;
 
 import org.junit.jupiter.api.Test;
 
@@ -217,6 +221,47 @@ public class TestElementValidation
             assertEquals(Arrays.asList(
                     "start::{urn:def}root", "start::{urn:def}a", "start::{urn:def}b",
                     "end::{urn:def}b", "end::{urn:def}a", "end::{urn:def}root"), collector.names);
+        }
+    }
+
+    /**
+     * Calling <code>setDefaultNamespace()</code> does not declare anything in output,
+     * so it must not affect namespace of elements written without specifying one
+     */
+    @Test
+    public void testUndeclaredDefaultNamespaceNotPassedToValidator() throws XMLStreamException
+    {
+        XMLOutputFactory f = getOutputFactory();
+        f.setProperty(XMLOutputFactory.IS_REPAIRING_NAMESPACES, false);
+        for (int i = 0; i < 2; ++i) {
+            StringWriter strw = new StringWriter();
+            XMLStreamWriter2 sw = (XMLStreamWriter2) f.createXMLStreamWriter(strw);
+            NameCollector collector = new NameCollector();
+            sw.validateAgainst(collector);
+            sw.writeStartElement("root");
+            if (i == 0) {
+                sw.setDefaultNamespace("urn:a");
+                sw.writeStartElement("urn:a", "a");
+                sw.writeDefaultNamespace("urn:a");
+                sw.writeEndElement();
+            } else { // copying does the same
+                XMLStreamReader2 sr = constructNsStreamReader("<a xmlns='urn:a'></a>", true);
+                while (sr.next() != XMLStreamConstants.END_DOCUMENT) {
+                    sw.copyEventFromReader(sr, false);
+                }
+                sr.close();
+            }
+            sw.writeStartElement("b");
+            assertEquals(new QName("b"), ((StreamWriterBase) sw).getCurrentElementName());
+            sw.writeEndElement();
+            sw.writeEmptyElement("c");
+            sw.writeEndElement();
+            sw.close();
+            assertEquals("<root><a xmlns=\"urn:a\"/><b/><c/></root>", strw.toString());
+            assertEquals(Arrays.asList(
+                    "start::{}root", "start::{urn:a}a", "end::{urn:a}a",
+                    "start::{}b", "end::{}b", "start::{}c", "end::{}c",
+                    "end::{}root"), collector.names);
         }
     }
 

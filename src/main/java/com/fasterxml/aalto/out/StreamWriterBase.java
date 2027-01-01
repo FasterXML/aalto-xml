@@ -517,7 +517,7 @@ public abstract class StreamWriterBase
     {
         _verifyStartElement(null, localName);
         WName name = _symbols.findSymbol(localName);
-        _validateElementStart(localName, _currElem.getDefaultNsURI(), "");
+        _validateElementStart(localName, _currElem.getDeclaredDefaultNsURI(), "");
         _writeStartTag(name, true);
     }
 
@@ -701,7 +701,7 @@ public abstract class StreamWriterBase
     {
         _verifyStartElement(null, localName);
         WName name = _symbols.findSymbol(localName);
-        _validateElementStart(localName, _currElem.getDefaultNsURI(), "");
+        _validateElementStart(localName, _currElem.getDeclaredDefaultNsURI(), "");
         _writeStartTag(name, false);
     }
 
@@ -1543,9 +1543,13 @@ public abstract class StreamWriterBase
     protected final void _writeDefaultNamespace(String uri)
         throws XMLStreamException
     {
+        if (uri == null) {
+            uri = "";
+        }
+        _currElem.setDeclaredDefaultNsURI(uri);
         WName name = _symbols.findSymbol("xmlns");
         try {
-            _xmlWriter.writeAttribute(name, (uri == null) ? "" : uri);
+            _xmlWriter.writeAttribute(name, uri);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
         }
@@ -1614,8 +1618,9 @@ public abstract class StreamWriterBase
     protected void _writeStartTag(WName name, boolean isEmpty)
         throws XMLStreamException
     {
-        // No namespace specified: element is in whatever is the default namespace
-        _writeStartTag(name, isEmpty, _currElem.getDefaultNsURI());
+        // No namespace specified: element is in whatever has been declared (in output)
+        // as the default namespace
+        _writeStartTag(name, isEmpty, _currElem.getDeclaredDefaultNsURI());
     }
 
     protected void _writeStartTag(WName name, boolean isEmpty, String uri)
