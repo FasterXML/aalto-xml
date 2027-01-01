@@ -98,6 +98,7 @@ public final class ByteSourceBootstrapper
         _inputLen = (inputStart + inputLen);
         // Need to offset this, to keep location correct
         _inputProcessed = -inputStart;
+        _inputRowStart = inputStart;
     }
 
     public static ByteSourceBootstrapper construct(ReaderConfig cfg, InputStream in)
@@ -162,8 +163,10 @@ public final class ByteSourceBootstrapper
         if (normEnc == CharsetNames.CS_UTF8
             || normEnc == CharsetNames.CS_ISO_LATIN1
             || normEnc == CharsetNames.CS_US_ASCII) {
-            return new Utf8Scanner(_config,
+            final XmlScanner scanner = new Utf8Scanner(_config,
                                    _in, _inputBuffer, _inputPtr, _inputLen);
+            scanner.initLocation(_inputProcessed, _inputRow, _inputRowStart);
+            return scanner;
         } else if (normEnc.startsWith(CharsetNames.CS_UTF32)) {
             // Since this is such a rare encoding, we'll just create
             // a Reader, and dispatch it to reader scanner?
@@ -174,7 +177,7 @@ public final class ByteSourceBootstrapper
             }
             Reader r = new Utf32Reader(_config, _in, _inputBuffer, _inputPtr, _inputLen,
                                        mBigEndian);
-            return new ReaderScanner(_config, r, _prologCharsConsumed());
+            return _createReaderScanner(r);
         }
 
         // And finally, if all else fails, we'll also fall back to
@@ -191,22 +194,26 @@ public final class ByteSourceBootstrapper
             normEnc = mBigEndian ? CharsetNames.CS_UTF16BE : CharsetNames.CS_UTF16LE;
         }
         try {
-            return new ReaderScanner(_config, new InputStreamReader(in, normEnc),
-                    _prologCharsConsumed());
+            return _createReaderScanner(new InputStreamReader(in, normEnc));
         } catch (UnsupportedEncodingException usex) {
             throw new IoStreamException("Unsupported encoding: "+usex.getMessage());
         }
     }
 
     /**
-     * Number of characters consumed by the bootstrapper so far (e.g., the
-     * XML declaration / BOM). Used to seed character-offset tracking in the
-     * {@link ReaderScanner} since the bytes for the prolog are never seen
-     * by the downstream Reader. See [aalto-xml#73].
+     * Characters consumed by the bootstrapper so far (e.g., the XML declaration / BOM)
+     * are never seen by the Reader, so need to be included in location of the
+     * {@link ReaderScanner}. See [aalto-xml#73].
+     *
+     * @since 1.5.0
      */
-    private int _prologCharsConsumed() {
-        int total = _inputProcessed + _inputPtr;
-        return (mBytesPerChar > 1) ? (total / mBytesPerChar) : total;
+    private XmlScanner _createReaderScanner(Reader r)
+    {
+        final XmlScanner scanner = new ReaderScanner(_config, r);
+        // Scanner starts with an empty buffer; and counts characters, not bytes
+        scanner.initLocation((_inputProcessed + _inputPtr) / mBytesPerChar, _inputRow,
+                -((_inputPtr - _inputRowStart) / mBytesPerChar));
+        return scanner;
     }
 
     /*
@@ -354,8 +361,8 @@ public final class ByteSourceBootstrapper
                     && _inputBuffer[_inputPtr+4] == 'l'
                     && ((_inputBuffer[_inputPtr+5] & 0xFF) <= CHAR_SPACE)) {
 
-                    // Let's skip stuff so far:
-                    _inputPtr += 6;
+                    // Let's skip stuff so far; except for white space (may be a linefeed)
+                    _inputPtr += 5;
                     return true;
                 }
             }
@@ -368,6 +375,7 @@ public final class ByteSourceBootstrapper
                     && nextMultiByte() == 'm'
                     && nextMultiByte() == 'l'
                     && nextMultiByte() <= CHAR_SPACE) {
+                    pushback(); // as above, leave white space
                     return true;
                 }
                 _inputPtr = start; // push data back
@@ -516,19 +524,24 @@ public final class ByteSourceBootstrapper
         return true;
     }
 
-    protected void loadMore()
+    /**
+     * Method for loading more input, retaining unread bytes (if any): all bytes of a
+     * multi-byte character need to be in the buffer, since it may be pushed back.
+     *
+     * @since 1.5.0
+     */
+    private void loadMore(int minimum)
         throws IOException, XMLStreamException
     {
-        _inputProcessed += _inputLen;
-        _inputRowStart -= _inputLen;
-
-        _inputPtr = 0;
-        if (_in == null) { // block source
-            _inputLen = -1;
-        } else {
-            _inputLen = _in.read(_inputBuffer, 0, _inputBuffer.length);
+        if (_in != null) { // if null, buffer is owned by the caller, and there is no more
+            final int left = _inputLen - _inputPtr;
+            System.arraycopy(_inputBuffer, _inputPtr, _inputBuffer, 0, left);
+            _inputProcessed += _inputPtr;
+            _inputRowStart -= _inputPtr;
+            _inputPtr = 0;
+            _inputLen = left;
         }
-        if (_inputLen < 1) {
+        if (!ensureLoaded(minimum)) {
             reportEof();
         }
     }
@@ -666,7 +679,7 @@ public final class ByteSourceBootstrapper
         throws IOException, XMLStreamException
     {
         if (_inputPtr >= _inputLen) {
-            loadMore();
+            loadMore(1);
         }
         return _inputBuffer[_inputPtr++];
     }
@@ -741,10 +754,11 @@ public final class ByteSourceBootstrapper
     protected int nextMultiByte()
         throws IOException, XMLStreamException
     {
-        byte b = (_inputPtr < _inputLen) ?
-            _inputBuffer[_inputPtr++] : nextByte();
-        byte b2 = (_inputPtr < _inputLen) ?
-            _inputBuffer[_inputPtr++] : nextByte();
+        if ((_inputLen - _inputPtr) < mBytesPerChar) {
+            loadMore(mBytesPerChar);
+        }
+        byte b = _inputBuffer[_inputPtr++];
+        byte b2 = _inputBuffer[_inputPtr++];
         int c;
 
         if (mBytesPerChar == 2) {
@@ -755,10 +769,8 @@ public final class ByteSourceBootstrapper
             }
         } else {
             // Has to be 4 bytes
-            byte b3 = (_inputPtr < _inputLen) ?
-                _inputBuffer[_inputPtr++] : nextByte();
-            byte b4 = (_inputPtr < _inputLen) ?
-                _inputBuffer[_inputPtr++] : nextByte();
+            byte b3 = _inputBuffer[_inputPtr++];
+            byte b4 = _inputBuffer[_inputPtr++];
             
             if (mBigEndian) {
                 c = (b  << 24) | ((b2 & 0xFF) << 16)

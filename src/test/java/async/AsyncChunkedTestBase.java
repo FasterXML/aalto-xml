@@ -40,6 +40,8 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
 {
     private final static int[] CHUNK_SIZES = { 1, 2, 3, 4, 5, 6, 7, 11, 64, Integer.MAX_VALUE };
 
+    protected final static String[] LINEFEEDS = { "\n", "\r", "\r\n" };
+
     // Length from which content is expected to not fit in initial buffers
     private final static int LONG_DOCUMENT = 1000;
 
@@ -156,11 +158,18 @@ public abstract class AsyncChunkedTestBase extends AsyncTestBase
     }
 
     /**
-     * Verifies line number at the end of document
+     * Verifies line number at the end of document, using all kinds of linefeeds
      *
      * @param template Document with '%' in place of linefeeds
      */
-    protected void verifyLineCount(String template, String linefeed) throws Exception
+    protected void verifyLineCounts(String template) throws Exception
+    {
+        for (String linefeed : LINEFEEDS) {
+            verifyLineCount(template, linefeed);
+        }
+    }
+
+    private void verifyLineCount(String template, String linefeed) throws Exception
     {
         final int expLine = template.split("%", -1).length;
         final byte[] xml = utf8(template.replace("%", linefeed));

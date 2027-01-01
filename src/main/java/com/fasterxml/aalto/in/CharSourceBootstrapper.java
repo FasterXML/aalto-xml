@@ -89,7 +89,10 @@ public final class CharSourceBootstrapper
         _in = null;
         _inputBuffer = buffer;
         _inputPtr = start;
-        _inputLast = start+len;            
+        _inputLast = start+len;
+        // Need to offset these, to keep location correct
+        _inputProcessed = -start;
+        _inputRowStart = start;
     }
 
     public static CharSourceBootstrapper construct(ReaderConfig cfg, Reader r)
@@ -135,6 +138,7 @@ public final class CharSourceBootstrapper
             // BOM to skip?
             if (c == CHAR_BOM_MARKER) {
                 c = _inputBuffer[++_inputPtr];
+                _inputRowStart = _inputPtr; // not included in column number
             }
             if (c == '<') {
                 if (_inputBuffer[_inputPtr+1] == '?'
@@ -143,7 +147,7 @@ public final class CharSourceBootstrapper
                     && _inputBuffer[_inputPtr+4] == 'l'
                     && _inputBuffer[_inputPtr+5] <= 0x0020) {
                     // Yup, got the declaration ok!
-                    _inputPtr += 6; // skip declaration
+                    _inputPtr += 5; // skip declaration, except for white space (may be a linefeed)
                     readXmlDeclaration();
                     
                     if (mFoundEncoding != null) {
@@ -169,7 +173,9 @@ public final class CharSourceBootstrapper
         }
         _config.setActualEncoding(normEnc);
         _config.setXmlDeclInfo(mDeclaredXmlVersion, mFoundEncoding, mStandalone);
-        return new ReaderScanner(_config, _in, _inputBuffer, _inputPtr, _inputLast);
+        final XmlScanner scanner = new ReaderScanner(_config, _in, _inputBuffer, _inputPtr, _inputLast);
+        scanner.initLocation(_inputProcessed, _inputRow, _inputRowStart);
+        return scanner;
     }
 
     /*
@@ -213,12 +219,11 @@ public final class CharSourceBootstrapper
     protected boolean initialLoad(int minimum)
         throws IOException
     {
-        _inputPtr = 0;
-        _inputLast = 0;
-
-        if (_in == null) { // for block sources
+        if (_in == null) { // for block sources: nothing to load, retain position
             return false;
         }
+        _inputPtr = 0;
+        _inputLast = 0;
 
         while (_inputLast < minimum) {
             int count = _in.read(_inputBuffer, _inputLast,

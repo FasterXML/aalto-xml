@@ -706,6 +706,17 @@ public final class Utf8Scanner
 
             // White space? Needs to be coalesced
             if (c <= INT_SPACE) {
+                if (c == INT_LF) {
+                    markLF();
+                } else if (c == INT_CR) {
+                    if (_inputPtr >= _inputEnd) {
+                        loadMoreGuaranteed();
+                    }
+                    if (_inputBuffer[_inputPtr] == BYTE_LF) {
+                        ++_inputPtr;
+                    }
+                    markLF();
+                }
                 addSpace = true;
                 continue;
             }

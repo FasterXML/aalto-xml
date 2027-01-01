@@ -43,7 +43,6 @@ public abstract class ByteBasedScanner
 
     // White-space:
 
-    final protected static byte BYTE_NULL = (byte) 0;
     final protected static byte BYTE_SPACE = (byte) ' ';
     final protected static byte BYTE_LF = (byte) '\n';
     final protected static byte BYTE_CR = (byte) '\r';
@@ -123,8 +122,9 @@ public abstract class ByteBasedScanner
     protected ByteBasedScanner(ReaderConfig cfg)
     {
         super(cfg);
-        _pastBytesOrChars = 0; // should it be passed by caller?
-        _rowStartOffset = 0; // should probably be passed by caller...
+        // NOTE: bootstrapper may change these, see `initLocation()`
+        _pastBytesOrChars = 0;
+        _rowStartOffset = 0;
     }
 
 //    @Override protected abstract void _releaseBuffers();
@@ -186,6 +186,7 @@ public abstract class ByteBasedScanner
         ++_currRow;
     }
 
+    @Override
     protected final void setStartLocation() {
         _startRawOffset = _pastBytesOrChars + _inputPtr;
         _startRow = _currRow;

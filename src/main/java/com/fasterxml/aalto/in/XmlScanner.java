@@ -333,6 +333,42 @@ public abstract class XmlScanner
     }
 
     /**
+     * Method called by bootstrapper to pass its position in input, so that reported
+     * locations include what it has consumed (XML declaration, byte order mark).
+     *
+     * @param pastBytesOrChars Number of bytes or chars before the start of current input buffer
+     * @param row Current row (0-based)
+     * @param rowStartOffset Offset of the start of current row, relative to current input buffer
+     * @since 1.5.0
+     */
+    final void initLocation(long pastBytesOrChars, int row, int rowStartOffset)
+    {
+        _pastBytesOrChars = pastBytesOrChars;
+        _currRow = row;
+        _rowStartOffset = rowStartOffset;
+    }
+
+    /**
+     * Method for setting start location of an event to current location.
+     *
+     * @since 1.5.0
+     */
+    protected abstract void setStartLocation();
+
+    /**
+     * Method for setting start location of an event, when part of it has already been read.
+     *
+     * @param alreadyRead Number of bytes or chars of the event read: can not include linefeeds
+     * @since 1.5.0
+     */
+    protected final void setStartLocation(int alreadyRead)
+    {
+        setStartLocation();
+        _startRawOffset -= alreadyRead;
+        _startColumn -= alreadyRead;
+    }
+
+    /**
      * Method called at point when the parsing process has ended (either
      * by encountering end of the input, or via explicit close), and
      * buffers can and should be released.

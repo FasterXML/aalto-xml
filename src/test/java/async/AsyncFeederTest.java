@@ -66,14 +66,11 @@ public class AsyncFeederTest extends AsyncChunkedTestBase
         }
     }
 
-    // Start locations of events are not (yet) reliable, nor is counting of lines in prolog:
-    // see `failing.AsyncLocationFailingTest`
+    // See `AsyncLocationTest` for other location tests
     @Test
     public void testLineCountInTree() throws Exception
     {
-        for (String lf : new String[] { "\n", "\r", "\r\n" }) {
-            verifyLineCount("<root%xmlns='%u%'%a%=%'%b%'%>%text%<leaf%/>%<![CDATA[%a%]]>%<!--%a%-->%</root%>", lf);
-        }
+        verifyLineCounts("<root%xmlns='%u%'%a%=%'%b%'%>%text%<leaf%/>%<![CDATA[%a%]]>%<!--%a%-->%</root%>");
     }
 
     @Test

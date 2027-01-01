@@ -196,8 +196,6 @@ public abstract class AsyncByteScanner
     protected final static int PENDING_STATE_TEXT_DEC_ENTITY = -82; // seen &# and 1 or more decimals
     protected final static int PENDING_STATE_TEXT_HEX_ENTITY = -83; // seen &#x and 1 or more hex digits
     protected final static int PENDING_STATE_TEXT_IN_ENTITY = -84; // seen & and part of entity name
-    protected final static int PENDING_STATE_TEXT_BRACKET1 = -85; // seen ]
-    protected final static int PENDING_STATE_TEXT_BRACKET2 = -86; // seen ]]
 
     /*
     /**********************************************************************
@@ -274,12 +272,28 @@ public abstract class AsyncByteScanner
     protected int _pendingInput = 0;
 
     /**
+     * Number of (unescaped) ']' characters of text immediately before the current input
+     * position; 0 if it follows anything else. Needed to recognize "]]>", not allowed in text,
+     * when split across input buffers, or between segments of text.
+     *
+     * @since 1.5.0
+     */
+    protected int _textBrackets = 0;
+
+    /**
      * Undecoded bytes of the system id of DOCTYPE being parsed: since input can be split
      * at any point, including within multi-byte characters, only decoded once complete.
      */
     private byte[] _systemIdBytes;
 
     private int _systemIdLength;
+
+    /**
+     * Whether the last byte of DOCTYPE public or system id being parsed was CR
+     *
+     * @since 1.5.0
+     */
+    private boolean _prevIdByteCR;
 
     // Number of bytes of the optional initial UTF-8 BOM read; 3 once check is complete
     // (whether or not there was a BOM)
@@ -833,6 +847,33 @@ public abstract class AsyncByteScanner
     }
 
     /**
+     * Method called to check that ']' characters just handled (see {@link #_textBrackets})
+     * do not start "]]>". If there is no more input, check is left for the next call.
+     *
+     * @since 1.5.0
+     */
+    protected final void verifyTextAfterBrackets() throws XMLStreamException
+    {
+        if (_textBrackets > 0 && _inputPtr < _inputEnd) {
+            verifyTextAfterBrackets(_currentByte());
+        }
+    }
+
+    /**
+     * @param next Byte that follows ']' characters handled, if any
+     * @since 1.5.0
+     */
+    protected final void verifyTextAfterBrackets(byte next) throws XMLStreamException
+    {
+        if (next != BYTE_RBRACKET) {
+            if (next == BYTE_GT && _textBrackets > 1) {
+                reportIllegalCDataEnd();
+            }
+            _textBrackets = 0;
+        }
+    }
+
+    /**
      * Checks that a character for a PublicId
      *
      * @param c A character
@@ -908,6 +949,10 @@ public abstract class AsyncByteScanner
         if (!isProlog && (_nextEvent != EVENT_INCOMPLETE || _state != STATE_DEFAULT)) {
             reportInputProblem("Unexpected End-of-input"+ErrorConsts.SUFFIX_IN_EPILOG);
         }
+        if (_pendingInput == PENDING_STATE_CR) { // lone CR is a linefeed too
+            _pendingInput = 0;
+            markLF();
+        }
         setStartLocation();
         return TOKEN_EOI;
     }
@@ -932,6 +977,22 @@ public abstract class AsyncByteScanner
     }
 
     /**
+     * @return Number of bytes stored in {@link #_pendingInput}, when it contains either
+     *   CR or part of a multi-byte character
+     * @since 1.5.0
+     */
+    protected final int pendingByteCount()
+    {
+        if (_pendingInput == 0) {
+            return 0;
+        }
+        if (_pendingInput <= 0xFF) { // CR (negative), or one byte
+            return 1;
+        }
+        return (_pendingInput <= 0xFFFF) ? 2 : 3;
+    }
+
+    /**
      * Method that does actual parsing for {@link #nextFromTree}; returns
      * <code>EVENT_INCOMPLETE</code> when running out of input, regardless of whether
      * end of input has been indicated.
@@ -947,11 +1008,10 @@ public abstract class AsyncByteScanner
     {
         // Had fully complete event? Need to reset state etc:
         if (_currToken != EVENT_INCOMPLETE) {
-            // First: keep track of where event started
-            setStartLocation();
-
-            // yet one more special case: after START_DOCUMENT need to check things...
+            // special case: after START_DOCUMENT need to check things...
             if (_currToken == START_DOCUMENT) {
+                // NOTE: if no XML declaration, the first event has already been started (and
+                // its start location set)
                 _currToken = EVENT_INCOMPLETE;
                 if (_tokenName != null) {
                     _nextEvent = PROCESSING_INSTRUCTION;
@@ -986,6 +1046,7 @@ public abstract class AsyncByteScanner
                     }
                     return handleXmlDeclaration();
                 }
+                setStartLocation();
                 if (_currentByte() == BYTE_LT) { // first byte, see if it could be XML declaration
                     ++_inputPtr;
                     _pendingInput = PENDING_STATE_XMLDECL_LT;
@@ -1018,12 +1079,14 @@ public abstract class AsyncByteScanner
                 // Really should get white space or '<'... anything else is
                 // pretty much an error.
                 if (b == BYTE_LT) { // root element, comment, proc instr?
+                    setStartLocation(1);
                     _state = STATE_PROLOG_SEEN_LT;
                     break;
                 }
                 if (b == BYTE_SPACE || b == BYTE_CR
                     || b == BYTE_LF || b == BYTE_TAB) {
                     // Prolog/epilog ws is to be skipped, not part of Infoset
+                    --_inputPtr; // pushed back, to count linefeeds
                     if (!asyncSkipSpace()) { // ran out of input?
                         return _currToken;
                     }
@@ -1201,13 +1264,6 @@ public abstract class AsyncByteScanner
      */
     private int handleXmlDeclaration() throws XMLStreamException
     {
-        // First: left-over CRs?
-        if (_pendingInput == PENDING_STATE_CR) {
-            if (!handlePartialCR()) {
-                return EVENT_INCOMPLETE;
-            }
-        }
-
         main_loop:
         while (_inputPtr < _inputEnd) {
             switch (_state) {
@@ -1215,6 +1271,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_XMLDECL_BEFORE_VERSION;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after 'xml' in xml declaration)");
@@ -1303,6 +1360,7 @@ public abstract class AsyncByteScanner
                         continue main_loop;
                     }
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_XMLDECL_BEFORE_ENCODING;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after version value in xml declaration)");
@@ -1411,6 +1469,7 @@ public abstract class AsyncByteScanner
                         continue main_loop;
                     }
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_XMLDECL_BEFORE_STANDALONE;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after encoding value in xml declaration)");
@@ -1535,17 +1594,11 @@ public abstract class AsyncByteScanner
     
     private int handleDTD() throws XMLStreamException
     {
-        // First: internal subset handles its own pending input (incl. CRs)
+        // Internal subset handles its own pending input (incl. CRs)
         if (_state == STATE_DTD_INT_SUBSET) {
             if (handleDTDInternalSubset(false)) { // got it!
                 _state = STATE_DTD_EXPECT_CLOSING_GT;
             } else {
-                return EVENT_INCOMPLETE;
-            }
-        }
-        // Then: left-over CRs?
-        if (_pendingInput == PENDING_STATE_CR) {
-            if (!handlePartialCR()) {
                 return EVENT_INCOMPLETE;
             }
         }
@@ -1581,6 +1634,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_DTD_BEFORE_ROOT_NAME;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after 'DOCTYPE')");
@@ -1617,6 +1671,7 @@ public abstract class AsyncByteScanner
                         return finishDTDWithoutSubset();
                     }
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_DTD_BEFORE_IDS;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after root name in DOCTYPE declaration)");
@@ -1673,6 +1728,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_DTD_BEFORE_PUBLIC_ID;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after PUBLIC keyword)");
@@ -1684,6 +1740,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_DTD_BEFORE_SYSTEM_ID;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after SYSTEM keyword)");
@@ -1724,6 +1781,7 @@ public abstract class AsyncByteScanner
                 {
                     byte b = _nextByte();
                     if (b == BYTE_SPACE || b == BYTE_CR || b == BYTE_LF || b == BYTE_TAB) {
+                        --_inputPtr; // pushed back, to count linefeeds
                         _state = STATE_DTD_BEFORE_SYSTEM_ID;
                     } else {
                         reportPrologUnexpChar(true, decodeCharForError(b), " (expected space after PUBLIC ID)");
@@ -1878,6 +1936,7 @@ public abstract class AsyncByteScanner
         final int quote = (int) _elemAttrQuote;
         while (_inputPtr < _inputEnd) {
             int ch = _nextByte() & 0xFF;
+            _markLFInDoctypeId((byte) ch);
             if (ch == quote) {
                 _textBuilder.setCurrentLength(outputPtr);
                 return true;
@@ -1896,11 +1955,28 @@ public abstract class AsyncByteScanner
         return false;
     }
 
+    /**
+     * Method for counting linefeeds within public and system ids: to be called for
+     * every byte, including the closing quote.
+     *
+     * @since 1.5.0
+     */
+    private final void _markLFInDoctypeId(byte b)
+    {
+        if (b == BYTE_LF && _prevIdByteCR) { // part of "\r\n", already counted
+            _rowStartOffset = _inputPtr;
+        } else if (b == BYTE_LF || b == BYTE_CR) {
+            markLF();
+        }
+        _prevIdByteCR = (b == BYTE_CR);
+    }
+
     // Only collects bytes: see `_decodeSystemId()` for decoding
     private final boolean parseSystemId() throws XMLStreamException
     {
         while (_inputPtr < _inputEnd) {
             final byte b = _nextByte();
+            _markLFInDoctypeId(b);
             if (b == _elemAttrQuote) {
                 return true;
             }
