@@ -347,6 +347,46 @@ public class TestEscaping
         verifyException(_writeFailing(_asciiWriter(false), ATTRIBUTE, "a\uD83D"), "Unpaired surrogate");
     }
 
+    /**
+     * Failure to write the end tag of root element must not prevent closing
+     */
+    @Test
+    public void testCloseAfterFailedEndTag() throws Exception
+    {
+        for (int i = 0; i < 2; ++i) {
+            // First: explicit end element fails
+            XMLStreamWriter2 w = _asciiWriter(i == 0);
+            w.writeStartElement("root");
+            w.writeCharacters("a\uD83D");
+            verifyException(assertThrows(XMLStreamException.class, () -> w.writeEndElement()),
+                    "Unpaired surrogate");
+            w.close();
+
+            // Then: implicit one, by close() itself
+            final boolean[] closed = new boolean[1];
+            XMLStreamWriter2 w2;
+            if (i == 0) {
+                w2 = getNonRepairingWriter(new ByteArrayOutputStream() {
+                    @Override
+                    public void close() { closed[0] = true; }
+                }, "US-ASCII", true);
+            } else {
+                w2 = getNonRepairingWriter(new StringWriter() {
+                    @Override
+                    public void close() { closed[0] = true; }
+                }, "US-ASCII", true);
+            }
+            w2.writeStartElement("root");
+            w2.writeStartElement("leaf");
+            w2.writeEndElement();
+            w2.writeCharacters("a\uD83D");
+            verifyException(assertThrows(XMLStreamException.class, () -> w2.closeCompletely()),
+                    "Unpaired surrogate");
+            w2.closeCompletely();
+            assertTrue(closed[0]);
+        }
+    }
+
     private XMLStreamWriter2 _asciiWriter(boolean byteBacked) throws XMLStreamException
     {
         return byteBacked ? getNonRepairingWriter(new ByteArrayOutputStream(), "US-ASCII", true)

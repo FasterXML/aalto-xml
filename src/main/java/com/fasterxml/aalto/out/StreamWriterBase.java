@@ -555,6 +555,11 @@ public abstract class StreamWriterBase
 
         // Ok, and then let's pop that element from the stack
         _currElem = thisElem.getParent();
+        // State must be changed along with the current element, before output: otherwise
+        // failure to write end tag would leave virtual root as an element to close
+        if (_currElem.isRoot()) { // (note: we have dummy placeholder elem that contains doc)
+            _state = State.EPILOG;
+        }
         if (_poolSize < MAX_POOL_SIZE) {
             thisElem.addToPool(_outputElemPool);
             _outputElemPool = thisElem;
@@ -588,9 +593,6 @@ public abstract class StreamWriterBase
             }
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
-        }
-        if (_currElem.isRoot()) { // (note: we have dummy placeholder elem that contains doc)
-            _state = State.EPILOG;
         }
 
         // Time to validate?
