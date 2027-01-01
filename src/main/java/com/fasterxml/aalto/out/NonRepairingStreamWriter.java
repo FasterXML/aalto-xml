@@ -15,6 +15,9 @@
 
 package com.fasterxml.aalto.out;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import javax.xml.namespace.QName;
 import javax.xml.stream.*;
 
@@ -29,6 +32,12 @@ import com.fasterxml.aalto.impl.ErrorConsts;
 public final class NonRepairingStreamWriter
     extends StreamWriterBase
 {
+    /**
+     * Prefix/URI pairs set by caller when the current element is an empty element
+     * that is still open; <code>null</code> if none.
+     */
+    private List<String> _retainedBindings;
+
     /*
     /**********************************************************************
     /* Construction, init
@@ -52,12 +61,50 @@ public final class NonRepairingStreamWriter
         throws XMLStreamException
     {
         _currElem.setDefaultNsURI(uri);
+        _retainIfPendingEmpty("", uri);
     }
 
     @Override
     public void _setPrefix(String prefix, String uri)
     {
         _currElem.addPrefix(prefix, uri);
+        _retainIfPendingEmpty(prefix, uri);
+    }
+
+    /**
+     * Bindings set by caller when an empty element is still open may be meant for
+     * the next element, so they need to be retained when empty element gets closed.
+     * They can not be added to the parent before that, as parent and child
+     * share storage for bindings.
+     */
+    private void _retainIfPendingEmpty(String prefix, String uri)
+    {
+        if (_stateStartElementOpen && _stateEmptyElement) {
+            if (_retainedBindings == null) {
+                _retainedBindings = new ArrayList<String>();
+            }
+            _retainedBindings.add(prefix);
+            _retainedBindings.add(uri);
+        }
+    }
+
+    @Override
+    protected void _closeStartElement(boolean emptyElem)
+        throws XMLStreamException
+    {
+        super._closeStartElement(emptyElem);
+        if (_retainedBindings != null) {
+            final List<String> bindings = _retainedBindings;
+            _retainedBindings = null;
+            for (int i = 0; i < bindings.size(); i += 2) {
+                String prefix = bindings.get(i);
+                if (prefix.isEmpty()) {
+                    _currElem.setDefaultNsURI(bindings.get(i+1));
+                } else {
+                    _currElem.addPrefix(prefix, bindings.get(i+1));
+                }
+            }
+        }
     }
 
     //public void writeAttribute(String localName, String value)
@@ -118,7 +165,7 @@ public final class NonRepairingStreamWriter
         /* 31-Jan-2008, tatus: Stax TCK expects an implicit prefix
          *  addition binding. So let's do that, then
          */
-        setDefaultNamespace(nsURI);
+        _currElem.setDefaultNsURI(nsURI);
     }
 
     //public void writeDTD(String dtd)
@@ -129,6 +176,7 @@ public final class NonRepairingStreamWriter
     public void writeEmptyElement(String nsURI, String localName)
         throws XMLStreamException
     {
+        _closePendingEmptyElement();
         String prefix = _currElem.getPrefix(nsURI);
         if (prefix == null) {
             throwOutputError("Unbound namespace URI '"+nsURI+"'");
@@ -174,7 +222,8 @@ public final class NonRepairingStreamWriter
         _writeNamespace(prefix, nsURI);
         // 31-Jan-2008, tatus: Stax TCK expects an implicit prefix
         //  addition binding. So let's do that, then
-        setPrefix(prefix, nsURI);
+        _verifyPrefixBinding(prefix, nsURI);
+        _currElem.addPrefix(prefix, nsURI);
     }
 
     //public void writeStartElement(String localName)
@@ -183,6 +232,7 @@ public final class NonRepairingStreamWriter
     public void writeStartElement(String nsURI, String localName)
         throws XMLStreamException
     {
+        _closePendingEmptyElement();
         String prefix = _currElem.getPrefix(nsURI);
         if (prefix == null) {
             throwOutputError("Unbound namespace URI '"+nsURI+"'");

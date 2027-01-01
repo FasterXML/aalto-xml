@@ -45,6 +45,7 @@ Project: aalto-xml
 #163: Input stream opened by `InputFactoryImpl` not closed if creating
   `XMLStreamReader` fails
 #165: Fix multiple stream writer problems, extend writer test coverage
+#166: Stream writer may use undeclared namespace prefix after `writeEmptyElement()`
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

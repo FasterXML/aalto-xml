@@ -301,6 +301,13 @@ public abstract class StreamWriterBase
             setDefaultNamespace(uri);
             return;
         }
+        _verifyPrefixBinding(prefix, uri);
+        _setPrefix(prefix, uri);
+    }
+
+    protected final void _verifyPrefixBinding(String prefix, String uri)
+        throws XMLStreamException
+    {
         if (uri == null) {
             throw new NullPointerException();
         }
@@ -330,7 +337,6 @@ public abstract class StreamWriterBase
                 }
             }
         }
-        _setPrefix(prefix, uri);
     }
 
     protected abstract void _setPrefix(String prefix, String uri);
@@ -541,10 +547,7 @@ public abstract class StreamWriterBase
          * (open start element that was not created via call to
          * writeEmptyElement gets handled later on)
          */
-        if (_stateStartElementOpen && _stateEmptyElement) {
-            _stateEmptyElement = false;
-            _closeStartElement(true);
-        }
+        _closePendingEmptyElement();
 
         // Better have something to close... (to figure out what to close)
         if (_state != State.TREE) {
@@ -1419,6 +1422,19 @@ public abstract class StreamWriterBase
                 _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
                         thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
             }
+        }
+    }
+
+    /**
+     * Method called to complete the preceding element, if it was written using
+     * <code>writeEmptyElement()</code> and is still open. Needs to be called before
+     * looking up namespace bindings for the next element, which is not in its scope.
+     */
+    protected final void _closePendingEmptyElement()
+        throws XMLStreamException
+    {
+        if (_stateStartElementOpen && _stateEmptyElement) {
+            _closeStartElement(true);
         }
     }
 
