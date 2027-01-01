@@ -583,7 +583,9 @@ public abstract class StreamWriterBase
                 _xmlWriter.writeEndTag(thisElem.getName());
             }
         } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
+            throw _elementEndFailed(thisElem, new IoStreamException(ioe));
+        } catch (XMLStreamException e) {
+            throw _elementEndFailed(thisElem, e);
         }
 
         // Time to validate?
@@ -1407,35 +1409,61 @@ public abstract class StreamWriterBase
      * main-level element (not namespace declaration or attribute)
      * is being output; except for end element which is handled differently.
      */
-    /**
-     * Method called to close an open start element, when another
-     * main-level element (not namespace declaration or attribute)
-     * is being output; except for end element which is handled differently.
-     */
     protected void _closeStartElement(boolean emptyElem)
         throws XMLStreamException
     {
         _stateStartElementOpen = false;
-        if (_validator != null) {
-            _vldContent = _validator.validateElementAndAttributes();
-        }
-        // Empty element must be popped before output, in case that fails
-        final OutputElement emptyElement = emptyElem ? _popElement() : null;
+        final OutputElement thisElem = _currElem;
         try {
+            try {
+                if (_validator != null) {
+                    _vldContent = _validator.validateElementAndAttributes();
+                }
+            } finally {
+                // Empty element must be popped before output, and even if validation fails
+                if (emptyElem) {
+                    _popElement();
+                }
+            }
             if (emptyElem) {
                 _xmlWriter.writeStartTagEmptyEnd();
             } else {
                 _xmlWriter.writeStartTagEnd();
             }
         } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
+            XMLStreamException e = new IoStreamException(ioe);
+            throw emptyElem ? _elementEndFailed(thisElem, e) : e;
+        } catch (XMLStreamException e) {
+            throw emptyElem ? _elementEndFailed(thisElem, e) : e;
         }
 
         // Need bit more special handling for empty elements...
         if (emptyElem && _validator != null) {
-            _vldContent = _validator.validateElementEnd(emptyElement.getLocalName(),
-                    emptyElement.getNonNullNamespaceURI(), emptyElement.getNonNullPrefix());
+            _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
+                    thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
         }
+    }
+
+    /**
+     * Method called if validation or output fails when closing an element that has
+     * already been popped: validator still needs to be told that the element ended,
+     * to keep it in sync with the writer.
+     *
+     * @return Exception passed in, for caller to throw
+     */
+    private final XMLStreamException _elementEndFailed(OutputElement elem, XMLStreamException e)
+    {
+        if (_validator != null) {
+            try {
+                _vldContent = _validator.validateElementEnd(elem.getLocalName(),
+                        elem.getNonNullNamespaceURI(), elem.getNonNullPrefix());
+            } catch (XMLStreamException e2) { // original problem more relevant
+                if (e2 != e) {
+                    e.addSuppressed(e2);
+                }
+            }
+        }
+        return e;
     }
 
     /**
