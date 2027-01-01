@@ -15,6 +15,9 @@
 
 package com.fasterxml.aalto.out;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import javax.xml.namespace.QName;
 import javax.xml.stream.*;
 
@@ -29,6 +32,13 @@ import com.fasterxml.aalto.impl.ErrorConsts;
 public final class NonRepairingStreamWriter
     extends StreamWriterBase
 {
+    /**
+     * Bindings (prefix to URI) set by caller when the current element is an empty
+     * element that is still open: may be meant for the next element.
+     * <code>null</code> if none.
+     */
+    private Map<String,String> _nextElementBindings;
+
     /*
     /**********************************************************************
     /* Construction, init
@@ -52,12 +62,14 @@ public final class NonRepairingStreamWriter
         throws XMLStreamException
     {
         _currElem.setDefaultNsURI(uri);
+        _addNextElementBinding("", uri);
     }
 
     @Override
     public void _setPrefix(String prefix, String uri)
     {
         _currElem.addPrefix(prefix, uri);
+        _addNextElementBinding(prefix, uri);
     }
 
     //public void writeAttribute(String localName, String value)
@@ -118,7 +130,8 @@ public final class NonRepairingStreamWriter
         /* 31-Jan-2008, tatus: Stax TCK expects an implicit prefix
          *  addition binding. So let's do that, then
          */
-        setDefaultNamespace(nsURI);
+        _currElem.setDefaultNsURI(nsURI);
+        _removeNextElementBinding("");
     }
 
     //public void writeDTD(String dtd)
@@ -129,10 +142,7 @@ public final class NonRepairingStreamWriter
     public void writeEmptyElement(String nsURI, String localName)
         throws XMLStreamException
     {
-        String prefix = _currElem.getPrefix(nsURI);
-        if (prefix == null) {
-            throwOutputError("Unbound namespace URI '"+nsURI+"'");
-        }
+        String prefix = _findElementPrefix(nsURI);
         WName name;
         if (prefix.length() == 0) {
             name = _symbols.findSymbol(localName);
@@ -174,7 +184,9 @@ public final class NonRepairingStreamWriter
         _writeNamespace(prefix, nsURI);
         // 31-Jan-2008, tatus: Stax TCK expects an implicit prefix
         //  addition binding. So let's do that, then
-        setPrefix(prefix, nsURI);
+        _verifyPrefixBinding(prefix, nsURI);
+        _currElem.addPrefix(prefix, nsURI);
+        _removeNextElementBinding(prefix);
     }
 
     //public void writeStartElement(String localName)
@@ -183,10 +195,7 @@ public final class NonRepairingStreamWriter
     public void writeStartElement(String nsURI, String localName)
         throws XMLStreamException
     {
-        String prefix = _currElem.getPrefix(nsURI);
-        if (prefix == null) {
-            throwOutputError("Unbound namespace URI '"+nsURI+"'");
-        }
+        String prefix = _findElementPrefix(nsURI);
         WName name;
         if (prefix.length() == 0) {
             name = _symbols.findSymbol(localName);
@@ -252,5 +261,71 @@ public final class NonRepairingStreamWriter
         }
         // Not efficient... but should be ok
         return prefix + ":" + local;
+    }
+
+    /*
+    /**********************************************************************
+    /* Internal methods
+    /**********************************************************************
+     */
+
+    @Override
+    protected void _writeStartTag(WName name, boolean isEmpty, String uri)
+        throws XMLStreamException
+    {
+        _nextElementBindings = null;
+        super._writeStartTag(name, isEmpty, uri);
+    }
+
+    /**
+     * Method for finding prefix to use for the next element; completes preceding
+     * empty element, if one is still open, as its declarations do not apply.
+     */
+    private String _findElementPrefix(String nsURI)
+        throws XMLStreamException
+    {
+        // Left-over bindings (if any) are only relevant for an open empty element
+        final Map<String,String> bindings = (_stateStartElementOpen && _stateEmptyElement)
+            ? _nextElementBindings : null;
+        _closePendingEmptyElement();
+
+        OutputElement scope = _currElem;
+        if (bindings != null) {
+            // Temporary scope, so that bindings are not added to the parent
+            scope = _currElem.createChild(null, "");
+            for (Map.Entry<String,String> entry : bindings.entrySet()) {
+                if (entry.getKey().isEmpty()) {
+                    scope.setDefaultNsURI(entry.getValue());
+                } else {
+                    scope.addPrefix(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        String prefix = scope.getPrefix(nsURI);
+        if (prefix == null) {
+            throwOutputError("Unbound namespace URI '"+nsURI+"'");
+        }
+        return prefix;
+    }
+
+    private void _addNextElementBinding(String prefix, String uri)
+    {
+        if (_stateStartElementOpen && _stateEmptyElement) {
+            if (_nextElementBindings == null) {
+                _nextElementBindings = new LinkedHashMap<String,String>();
+            }
+            _nextElementBindings.put(prefix, uri);
+        }
+    }
+
+    /**
+     * Method called when current element declares given prefix: if so, binding
+     * was for that element and not for the next one.
+     */
+    private void _removeNextElementBinding(String prefix)
+    {
+        if (_nextElementBindings != null) {
+            _nextElementBindings.remove(prefix);
+        }
     }
 }

@@ -375,6 +375,7 @@ public final class RepairingStreamWriter
 
         // Otherwise a non-empty namespace. Do we have a suggested prefix?
         if (prefix == null) { // nope, anything goes
+            _closePendingEmptyElement();
             prefix = _currElem.getPrefix(nsURI);
             // And we do have something bound already!
             if (prefix != null) {
