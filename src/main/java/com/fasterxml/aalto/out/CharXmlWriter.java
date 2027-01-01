@@ -777,6 +777,7 @@ public final class CharXmlWriter
         if (_surrogate != 0) {
             throwUnpairedSurrogate();
         }
+        final char quote = (systemId == null) ? 0 : verifyDTDIds(systemId, publicId);
         fastWriteRaw("<!DOCTYPE ");
         /* Since the root name isn't reall namespace aware in
          * any mode (could require it to have at most one colon,
@@ -788,13 +789,14 @@ public final class CharXmlWriter
                 fastWriteRaw(" PUBLIC \"");
                 // !!! TBI: verify public id
                 fastWriteRaw(publicId);
-                fastWriteRaw("\" \"");
+                fastWriteRaw('"', ' ');
             } else {
-                fastWriteRaw(" SYSTEM \"");
+                fastWriteRaw(" SYSTEM ");
             }
+            fastWriteRaw(quote);
             // !!! TBI: verify system id
             fastWriteRaw(systemId);
-            fastWriteRaw('"');
+            fastWriteRaw(quote);
         }
         // Hmmh. Should we output empty internal subset?
         if (internalSubset != null && internalSubset.length() > 0) {

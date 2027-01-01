@@ -1287,6 +1287,7 @@ public abstract class ByteXmlWriter
                          String internalSubset)
         throws IOException, XMLStreamException
     {
+        final byte quote = (systemId == null) ? 0 : (byte) verifyDTDIds(systemId, publicId);
         writeRaw(BYTES_DOCTYPE_START); // will check surrogates
         writeName(rootName);
         if (systemId != null) {
@@ -1298,10 +1299,10 @@ public abstract class ByteXmlWriter
             } else {
                 writeRaw(BYTES_DOCTYPE_SYSTEM);
             }
-            writeRaw(BYTE_QUOT);
+            writeRaw(quote);
             // !!! TBI: verify system id
             writeRaw(systemId, 0, systemId.length());
-            writeRaw(BYTE_QUOT);
+            writeRaw(quote);
         }
         if (internalSubset != null && internalSubset.length() > 0) {
             writeRaw(BYTE_SPACE, BYTE_LBRACKET);

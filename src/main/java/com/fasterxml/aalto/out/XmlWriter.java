@@ -487,6 +487,26 @@ public abstract class XmlWriter
         throwOutputError(msg);
     }
 
+    /**
+     * Method called to verify that external identifiers of a DOCTYPE declaration
+     * can be quoted, and to determine quote character to use for system identifier
+     * (public identifier can not contain double quotes, so those always work for it)
+     */
+    protected final char verifyDTDIds(String systemId, String publicId)
+        throws XMLStreamException
+    {
+        if (publicId != null && publicId.indexOf('"') >= 0) {
+            reportNwfContent("Illegal input: DOCTYPE public identifier contains a double quote");
+        }
+        if (systemId.indexOf('"') < 0) {
+            return '"';
+        }
+        if (systemId.indexOf('\'') >= 0) {
+            reportNwfContent("Illegal input: DOCTYPE system identifier contains both single and double quotes");
+        }
+        return '\'';
+    }
+
     protected final void throwUnpairedSurrogate()
         throws IOException
     {

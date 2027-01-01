@@ -672,6 +672,40 @@ public class TestStreamWriter
         }
     }
 
+    @Test
+    public void testQuotesInDTDIds() throws Exception
+    {
+        for (String enc : WRITER_ENCODINGS) {
+            for (String pubId : new String[] { null, "it's public" }) {
+                final String start = (pubId == null) ? "<!DOCTYPE root SYSTEM "
+                        : "<!DOCTYPE root PUBLIC \"it's public\" ";
+                assertEquals(start + "'a\"b'><root/>", _writeDTD(enc, "a\"b", pubId));
+                assertEquals(start + "\"a'b\"><root/>", _writeDTD(enc, "a'b", pubId));
+            }
+            // No way to quote if both are included; and double quote never legal in public id
+            verifyException(assertThrows(XMLStreamException.class,
+                    () -> _writeDTD(enc, "a'b\"c", null)), "system identifier");
+            verifyException(assertThrows(XMLStreamException.class,
+                    () -> _writeDTD(enc, "sys", "a\"b")), "public identifier");
+        }
+
+        // and verify that it can be parsed, too
+        XMLStreamReader2 sr = constructNsStreamReader(_writeDTD("UTF-8", "a\"b", null), true);
+        assertTokenType(DTD, sr.next());
+        assertEquals("a\"b", sr.getDTDInfo().getDTDSystemId());
+        sr.close();
+    }
+
+    private String _writeDTD(String enc, String sysId, String pubId) throws Exception
+    {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        XMLStreamWriter2 w = getNonRepairingWriter(bos, enc, true);
+        w.writeDTD("root", sysId, pubId, null);
+        w.writeEmptyElement("root");
+        w.close();
+        return bos.toString(enc);
+    }
+
     private void _testStructuredDTD(String root, String sysId, String pubId, String subset)
         throws Exception
     {
