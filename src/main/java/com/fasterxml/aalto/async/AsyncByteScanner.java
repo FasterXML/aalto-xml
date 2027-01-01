@@ -286,6 +286,9 @@ public abstract class AsyncByteScanner
 
     private int _systemIdLength;
 
+    // Whether the last byte of DOCTYPE public or system id being parsed was CR
+    private boolean _prevIdByteCR;
+
     // Number of bytes of the optional initial UTF-8 BOM read; 3 once check is complete
     // (whether or not there was a BOM)
     private int _utf8BomBytes = 0;
@@ -952,18 +955,6 @@ public abstract class AsyncByteScanner
      */
     private final boolean _isInputExhausted() {
         return _endOfInput && (_inputPtr >= _inputEnd);
-    }
-
-    /**
-     * Method for setting start location of an event, when part of it has already been read.
-     *
-     * @param bytesRead Number of bytes of the event read: can not include linefeeds
-     */
-    protected final void setStartLocation(int bytesRead)
-    {
-        setStartLocation();
-        _startRawOffset -= bytesRead;
-        _startColumn -= bytesRead;
     }
 
     /**
@@ -1938,6 +1929,7 @@ public abstract class AsyncByteScanner
         final int quote = (int) _elemAttrQuote;
         while (_inputPtr < _inputEnd) {
             int ch = _nextByte() & 0xFF;
+            _markLFInDoctypeId((byte) ch);
             if (ch == quote) {
                 _textBuilder.setCurrentLength(outputPtr);
                 return true;
@@ -1956,22 +1948,28 @@ public abstract class AsyncByteScanner
         return false;
     }
 
+    /**
+     * Method for counting linefeeds within public and system ids: to be called for
+     * every byte, including the closing quote.
+     */
+    private final void _markLFInDoctypeId(byte b)
+    {
+        if (b == BYTE_LF && _prevIdByteCR) { // part of "\r\n", already counted
+            _rowStartOffset = _inputPtr;
+        } else if (b == BYTE_LF || b == BYTE_CR) {
+            markLF();
+        }
+        _prevIdByteCR = (b == BYTE_CR);
+    }
+
     // Only collects bytes: see `_decodeSystemId()` for decoding
     private final boolean parseSystemId() throws XMLStreamException
     {
         while (_inputPtr < _inputEnd) {
             final byte b = _nextByte();
+            _markLFInDoctypeId(b);
             if (b == _elemAttrQuote) {
                 return true;
-            }
-            if (b == BYTE_CR) {
-                markLF();
-            } else if (b == BYTE_LF) {
-                if (_systemIdLength > 0 && _systemIdBytes[_systemIdLength-1] == BYTE_CR) {
-                    _rowStartOffset = _inputPtr; // part of "\r\n", already counted
-                } else {
-                    markLF();
-                }
             }
             if (_systemIdLength >= _systemIdBytes.length) {
                 _systemIdBytes = Arrays.copyOf(_systemIdBytes, 2 * _systemIdLength);

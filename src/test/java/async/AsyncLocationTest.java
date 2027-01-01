@@ -4,14 +4,11 @@ import java.io.ByteArrayInputStream;
 import java.util.Arrays;
 
 import javax.xml.stream.Location;
-import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import org.codehaus.stax2.XMLStreamReader2;
 import org.junit.jupiter.api.Test;
-
-import com.ctc.wstx.stax.WstxInputFactory;
 
 import com.fasterxml.aalto.AsyncXMLStreamReader;
 
@@ -64,21 +61,21 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
     public void testLocationsInPrologAndEpilog() throws Exception
     {
         final String tail = "% <!--%a-->%%<?pi%a%?>%<root>%</root>% % <!--a-->%<?pi?>%";
-        verifySameAsWoodstox("<?xml version='1.0'?>"+tail);
-        verifySameAsWoodstox("<?xml version='1.0'?>%<!DOCTYPE%root%SYSTEM%'sys'%[%<!--%a-->%<!ELEMENT root%ANY>%]%>"+tail);
-        verifySameAsWoodstox("<?xml version='1.0'?>%<!DOCTYPE%root%PUBLIC%'pub'%'sys'%>"+tail);
-        verifySameAsWoodstox("<?xml version='1.0'?>%<!DOCTYPE%root%>"+tail);
+        verifySameAsBlocking("<?xml version='1.0'?>"+tail);
+        verifySameAsBlocking("<?xml version='1.0'?>%<!DOCTYPE%root%SYSTEM%'s%y%%s'%[%<!--%a-->%<!ELEMENT root%ANY>%]%>"+tail);
+        verifySameAsBlocking("<?xml version='1.0'?>%<!DOCTYPE%root%PUBLIC%'%p%%ub%'%'%sys'%>"+tail);
+        verifySameAsBlocking("<?xml version='1.0'?>%<!DOCTYPE%root%>"+tail);
     }
 
     @Test
     public void testLocationsWithoutXmlDeclaration() throws Exception
     {
-        verifySameAsWoodstox("<root/>");
-        verifySameAsWoodstox("%<root/>%");
-        verifySameAsWoodstox("<!--%a-->%<root/>");
-        verifySameAsWoodstox("<?target%data?>%<root/>");
-        verifySameAsWoodstox("<?target?>%<root/>");
-        verifySameAsWoodstox("<!DOCTYPE root>%<root/>");
+        verifySameAsBlocking("<root/>");
+        verifySameAsBlocking("%<root/>%");
+        verifySameAsBlocking("<!--%a-->%<root/>");
+        verifySameAsBlocking("<?target%data?>%<root/>");
+        verifySameAsBlocking("<?target?>%<root/>");
+        verifySameAsBlocking("<!DOCTYPE root>%<root/>");
     }
 
     @Test
@@ -90,7 +87,7 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
     @Test
     public void testLineCountInDoctype() throws Exception {
         verifyLineCounts("<!DOCTYPE%root%SYSTEM%'sys'><root/>");
-        verifyLineCounts("<!DOCTYPE%root%PUBLIC%'pub'%'%s%%y%'%[%]%>%<root/>");
+        verifyLineCounts("<!DOCTYPE%root%PUBLIC%'%p%%ub%'%'%s%%y%'%[%]%>%<root/>");
     }
 
     @Test
@@ -145,26 +142,12 @@ public class AsyncLocationTest extends AsyncChunkedTestBase
     /**
      * @param template Document with '%' in place of linefeeds
      */
-    private void verifySameAsBlocking(String template) throws Exception {
-        verifySameAs(newInputFactory(), template);
-    }
-
-    // Blocking parser includes preceding white space in events of prolog and epilog, Woodstox
-    // does not. But can only be used with ASCII content (offsets are in characters, not bytes),
-    // and misses some linefeeds within XML declaration and DOCTYPE ids
-    private void verifySameAsWoodstox(String template) throws Exception
-    {
-        final XMLInputFactory f = new WstxInputFactory();
-        f.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        verifySameAs(f, template);
-    }
-
-    private void verifySameAs(XMLInputFactory reference, String template) throws Exception
+    private void verifySameAsBlocking(String template) throws Exception
     {
         for (String lf : LINEFEEDS) {
             final byte[] xml = utf8(template.replace("%", lf));
-            final XMLStreamReader2 refReader = (XMLStreamReader2) reference.createXMLStreamReader(new ByteArrayInputStream(xml));
-            final String exp = allLocations(refReader, refReader::next);
+            final XMLStreamReader2 blocking = (XMLStreamReader2) newInputFactory().createXMLStreamReader(new ByteArrayInputStream(xml));
+            final String exp = allLocations(blocking, blocking::next);
 
             forAll(ALL_MODES, (chunkSize, useBuffer, mode) -> {
                 final AsyncXMLStreamReader<?> sr = createReader(useBuffer, mode);

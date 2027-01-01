@@ -147,8 +147,6 @@ public abstract class StreamScanner
             skipToken();
         }
 
-        // First: keep track of where event started
-        setStartLocation();        
         // Ok: we should get a WS or '<'. So, let's skip through WS
         while (true) {
             if (_inputPtr >= _inputEnd) {
@@ -161,6 +159,7 @@ public abstract class StreamScanner
 
             // Really should get white space or '<'...
             if (c == INT_LT) {
+                setStartLocation(1); // preceding white space not part of event
                 break;
             }
             /* 26-Mar-2008, tatus: White space in prolog/epilog is

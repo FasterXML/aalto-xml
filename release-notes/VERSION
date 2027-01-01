@@ -63,6 +63,8 @@ Project: aalto-xml
 #170: Async parser reports wrong locations; accepts "]]>" in text if at the start of
   text or split between input chunks
  (NOTE: "]]>" in text is now always rejected, same as with blocking parser)
+ (also: start location of events in prolog and epilog no longer includes preceding
+  white space, with blocking parser either; linefeeds in DOCTYPE public id counted)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

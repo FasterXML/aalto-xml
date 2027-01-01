@@ -188,9 +188,6 @@ public final class ReaderScanner
             skipToken();
         }
 
-        // First: keep track of where event started
-        setStartLocation();
-
         // Ok: we should get a WS or '<'. So, let's skip through WS
         while (true) {
             // Any more data? Just need a single byte
@@ -204,6 +201,7 @@ public final class ReaderScanner
 
             // Really should get white space or '<'...
             if (c == '<') {
+                setStartLocation(1); // preceding white space not part of event
                 break;
             }
             if (c != ' ') {
@@ -3204,8 +3202,19 @@ public final class ReaderScanner
                 throwUnexpectedChar(c, " in public identifier");
             }
 
-            // White space? Needs to be coalecsed
+            // White space? Needs to be coalesced
             if (c <= INT_SPACE) {
+                if (c == '\n') {
+                    markLF();
+                } else if (c == '\r') {
+                    if (_inputPtr >= _inputEnd) {
+                        loadMoreGuaranteed();
+                    }
+                    if (_inputBuffer[_inputPtr] == '\n') {
+                        ++_inputPtr;
+                    }
+                    markLF();
+                }
                 addSpace = true;
                 continue;
             }
@@ -3439,6 +3448,18 @@ public final class ReaderScanner
         _startRawOffset = _pastBytesOrChars + _inputPtr;
         _startRow = _currRow;
         _startColumn = _inputPtr - _rowStartOffset;
+    }
+
+    /**
+     * Method for setting start location of an event, when part of it has already been read.
+     *
+     * @param charsRead Number of chars of the event read: can not include linefeeds
+     */
+    protected final void setStartLocation(int charsRead)
+    {
+        setStartLocation();
+        _startRawOffset -= charsRead;
+        _startColumn -= charsRead;
     }
     
     /*
