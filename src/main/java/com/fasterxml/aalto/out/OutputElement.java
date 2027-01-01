@@ -387,6 +387,11 @@ final class OutputElement
         String act = (_nsBinder == null) ? null : _nsBinder.findUriByPrefix(prefix);
         if (act == null && rootNsContext != null) {
             act = rootNsContext.getNamespaceURI(prefix);
+            // Note: contexts are to use empty String for unbound prefixes (whereas with
+            // explicit declarations it means prefix can not be declared again)
+            if (act != null && act.isEmpty()) {
+                act = null;
+            }
         }
         // Not (yet) bound...
         if (act == null) {

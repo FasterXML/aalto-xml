@@ -326,8 +326,10 @@ public final class RepairingStreamWriter
         if (suggPrefix != null && suggPrefix.length() > 0) { // prefer this prefix
             switch (_currElem.checkPrefixValidity(suggPrefix, uri, _rootNsContext)) {
             case UNBOUND: // ok, need to bind
-                _writeNamespace(suggPrefix, uri);
-                _currElem.addPrefix(suggPrefix, uri);
+                if (!_stateStartElementOpen) { // too late, but may have another prefix
+                    break;
+                }
+                _declarePrefix(suggPrefix, uri);
                 // fall through:
             case OK: // fine as is
                 return _symbols.findSymbol(suggPrefix, localName);
@@ -345,10 +347,20 @@ public final class RepairingStreamWriter
                 _autoNsSeq[0] = 1;
             }
             prefix = _currElem.generatePrefix(_rootNsContext, _cfgAutomaticNsPrefix, _autoNsSeq);
-            _writeNamespace(prefix, uri);
-            _currElem.addPrefix(prefix, uri);
+            _declarePrefix(prefix, uri);
         }
         return _symbols.findSymbol(prefix, localName);
+    }
+
+    private void _declarePrefix(String prefix, String uri)
+        throws XMLStreamException
+    {
+        // Possible when writing QName as element content
+        if (!_stateStartElementOpen) {
+            throwOutputError("Can not declare namespace URI '"+uri+"': start element already closed");
+        }
+        _writeNamespace(prefix, uri);
+        _currElem.addPrefix(prefix, uri);
     }
 
     public void _writeStartOrEmpty(String prefix, String localName, String nsURI,
