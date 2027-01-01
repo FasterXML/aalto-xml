@@ -125,25 +125,12 @@ final class NsBinder
         String[] strs = _nsStrings;
         int uhash = uri.hashCode();
 
-        main_loop:
         for (int ix = _scopeEnd - 1; ix > 0; ix -= 2) {
             String thisU = strs[ix];
             if (thisU == uri || (thisU.hashCode() == uhash && thisU.equals(uri))) {
-                // match, but has it been masked?
                 String prefix = strs[ix-1];
-                /* only need to check, if it wasn't within current scope
-                 * (no masking allowed within scopes)
-                 */
-                if (ix < _scopeStart) {
-                    int phash = prefix.hashCode();
-                    for (int j = ix-1, end = _scopeEnd; j < end; j += 2) {
-                        String thisP = strs[ix];
-                        if (thisP == prefix ||
-                            (thisP.hashCode() == phash && thisP.equals(prefix))) {
-                            // Masking, can't use
-                            continue main_loop;
-                        }
-                    }
+                if (isMasked(prefix, ix-1)) { // can't use
+                    continue;
                 }
                 return prefix; // unmasked, safe to return
             }
@@ -159,22 +146,13 @@ final class NsBinder
         String[] strs = _nsStrings;
         int uhash = uri.hashCode();
 
-        main_loop:
         for (int ix = _scopeEnd - 1; ix > 0; ix -= 2) {
             String thisU = strs[ix];
             if (thisU == uri ||
                 (thisU.hashCode() == uhash && thisU.equals(uri))) {
                 String prefix = strs[ix-1];
-                if (ix < _scopeStart) {
-                    int phash = prefix.hashCode();
-                    for (int j = ix-1, end = _scopeEnd; j < end; j += 2) {
-                        String thisP = strs[ix];
-                        if (thisP == prefix ||
-                            (thisP.hashCode() == phash && thisP.equals(prefix))) {
-                            // Masking... got to continue the main loop:
-                            continue main_loop;
-                        }
-                    }
+                if (isMasked(prefix, ix-1)) { // can't use
+                    continue;
                 }
                 if (l == null) { // unmasked, ok
                     l = new ArrayList<String>();
@@ -183,6 +161,30 @@ final class NsBinder
             }
         }
         return l;
+    }
+
+    /**
+     * Method for checking whether given binding has been masked by a later one,
+     * in an inner scope, for the same prefix.
+     *
+     * @param prefix Prefix of the binding
+     * @param prefixIndex Index of the prefix in {@link #_nsStrings}
+     */
+    private boolean isMasked(String prefix, int prefixIndex)
+    {
+        // Only need to check if not within current scope (no masking allowed within scopes)
+        if (prefixIndex < _scopeStart) {
+            String[] strs = _nsStrings;
+            int phash = prefix.hashCode();
+            for (int ix = prefixIndex + 2, end = _scopeEnd; ix < end; ix += 2) {
+                String thisP = strs[ix];
+                if (thisP == prefix ||
+                    (thisP.hashCode() == phash && thisP.equals(prefix))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public int size() {

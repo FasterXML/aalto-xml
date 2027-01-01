@@ -45,10 +45,18 @@ Project: aalto-xml
 #163: Input stream opened by `InputFactoryImpl` not closed if creating
   `XMLStreamReader` fails
 #165: Fix multiple stream writer problems, extend writer test coverage
+ (NOTE: `writeFullEndElement()` now writes `<a></a>`, not `<a/>`, if no content)
+ (NOTE: exception now thrown for non-encodable characters in CDATA, comments and
+  PIs; for second root after an empty one; for DOCTYPE ids that can not be quoted;
+  and for surrogate pairs split between `writeCharacters()` calls, if writing
+  ISO-8859-1 or US-ASCII using `Writer`)
 #166: Stream writer may use undeclared namespace prefix after `writeEmptyElement()`
  (NOTE: non-repairing writer now throws exception if namespace is only declared by
   the preceding empty element: call `setPrefix()` after that declaration, or
   pass prefix explicitly)
+#168: Stream writer may use namespace prefix that has been re-declared for
+  another namespace
+ (NOTE: non-repairing writer now throws exception if there is no other prefix)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
