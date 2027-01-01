@@ -284,22 +284,26 @@ public final class NonRepairingStreamWriter
     private String _findElementPrefix(String nsURI)
         throws XMLStreamException
     {
-        String prefix = null;
-        if (_stateStartElementOpen && _stateEmptyElement) {
-            if (_nextElementBindings != null) {
-                for (Map.Entry<String,String> entry : _nextElementBindings.entrySet()) {
-                    if (entry.getValue().equals(nsURI)) {
-                        prefix = entry.getKey();
-                    }
+        // Left-over bindings (if any) are only relevant for an open empty element
+        final Map<String,String> bindings = (_stateStartElementOpen && _stateEmptyElement)
+            ? _nextElementBindings : null;
+        _closePendingEmptyElement();
+
+        OutputElement scope = _currElem;
+        if (bindings != null) {
+            // Temporary scope, so that bindings are not added to the parent
+            scope = _currElem.createChild(null, "");
+            for (Map.Entry<String,String> entry : bindings.entrySet()) {
+                if (entry.getKey().isEmpty()) {
+                    scope.setDefaultNsURI(entry.getValue());
+                } else {
+                    scope.addPrefix(entry.getKey(), entry.getValue());
                 }
             }
-            _closePendingEmptyElement();
         }
+        String prefix = scope.getPrefix(nsURI);
         if (prefix == null) {
-            prefix = _currElem.getPrefix(nsURI);
-            if (prefix == null) {
-                throwOutputError("Unbound namespace URI '"+nsURI+"'");
-            }
+            throwOutputError("Unbound namespace URI '"+nsURI+"'");
         }
         return prefix;
     }
@@ -310,7 +314,7 @@ public final class NonRepairingStreamWriter
             if (_nextElementBindings == null) {
                 _nextElementBindings = new LinkedHashMap<String,String>();
             }
-            _nextElementBindings.put(prefix, (uri == null) ? "" : uri);
+            _nextElementBindings.put(prefix, uri);
         }
     }
 

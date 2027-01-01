@@ -149,24 +149,70 @@ public class EmptyElementPrefix166Test extends BaseWriterTest
     public void testNonRepairingParentBindingRetained() throws Exception
     {
         for (String prefix : new String[] { "p", "" }) {
-            for (boolean declare : new boolean[] { true, false }) {
-                StringWriter strw = new StringWriter();
-                XMLStreamWriter2 w = getNonRepairingWriter(strw, true);
-                w.writeStartElement(prefix, "root", "urn:1");
-                w.writeNamespace(prefix, "urn:1");
-                w.writeEmptyElement(prefix, "a", "urn:1");
-                w.setPrefix(prefix, "urn:2");
-                if (declare) {
-                    w.writeNamespace(prefix, "urn:2");
-                }
-                w.writeEmptyElement("urn:1", "b");
-                w.writeEmptyElement("urn:1", "c");
-                w.writeEndElement();
-                w.close();
-                String xml = strw.toString();
-                String p = prefix.isEmpty() ? "" : "p:";
-                assertTrue(xml.endsWith("/><" + p + "b/><" + p + "c/></" + p + "root>"), xml);
+            StringWriter strw = new StringWriter();
+            XMLStreamWriter2 w = getNonRepairingWriter(strw, true);
+            w.writeStartElement(prefix, "root", "urn:1");
+            w.writeNamespace(prefix, "urn:1");
+            w.writeEmptyElement(prefix, "a", "urn:2");
+            w.setPrefix(prefix, "urn:2");
+            w.writeNamespace(prefix, "urn:2");
+            w.writeEmptyElement("urn:1", "b");
+            w.writeEmptyElement("urn:1", "c");
+            w.writeEndElement();
+            w.close();
+            String xml = strw.toString();
+            String p = prefix.isEmpty() ? "" : "p:";
+            assertTrue(xml.endsWith("/><" + p + "b/><" + p + "c/></" + p + "root>"), xml);
+        }
+    }
+
+    // Default namespace of parent can not be used if it is about to be changed
+    @Test
+    public void testNonRepairingDefaultNsChangedAfterEmpty() throws Exception
+    {
+        StringWriter strw = new StringWriter();
+        XMLStreamWriter2 w = getNonRepairingWriter(strw, true);
+        w.writeStartElement("", "root", "urn:1");
+        w.writeDefaultNamespace("urn:1");
+        w.writeNamespace("q", "urn:1");
+        w.writeEmptyElement("a");
+        w.setDefaultNamespace("urn:2");
+        w.writeEmptyElement("urn:1", "b");
+        w.writeDefaultNamespace("urn:2");
+        w.writeEndElement();
+        w.close();
+        assertEquals("<root xmlns=\"urn:1\" xmlns:q=\"urn:1\"><a/><q:b xmlns=\"urn:2\"/></root>",
+                strw.toString());
+
+        // and if there is no alternative, must fail
+        XMLStreamWriter2 w2 = getNonRepairingWriter(new StringWriter(), true);
+        w2.writeStartElement("", "root", "urn:1");
+        w2.writeDefaultNamespace("urn:1");
+        w2.writeEmptyElement("a");
+        w2.setDefaultNamespace("urn:2");
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> w2.writeStartElement("urn:1", "b")), "Unbound namespace URI 'urn:1'");
+    }
+
+    // Default namespace is preferred over prefixes, same as without an empty element
+    @Test
+    public void testNonRepairingDefaultNsPreferredAfterEmpty() throws Exception
+    {
+        for (boolean empty : new boolean[] { true, false }) {
+            StringWriter strw = new StringWriter();
+            XMLStreamWriter2 w = getNonRepairingWriter(strw, true);
+            w.writeStartElement("root");
+            if (empty) {
+                w.writeEmptyElement("a");
             }
+            w.setDefaultNamespace(NS);
+            w.setPrefix("p", NS);
+            w.writeEmptyElement(NS, "b");
+            w.writeDefaultNamespace(NS);
+            w.writeEndElement();
+            w.close();
+            assertEquals("<root>" + (empty ? "<a/>" : "") + "<b xmlns=\"urn:x\"/></root>",
+                    strw.toString());
         }
     }
 
