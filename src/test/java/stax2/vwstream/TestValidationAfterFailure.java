@@ -1,12 +1,10 @@
 package stax2.vwstream;
 
-import java.io.*;
+import java.io.ByteArrayOutputStream;
 
 import javax.xml.stream.XMLStreamException;
 
 import org.codehaus.stax2.XMLStreamWriter2;
-import org.codehaus.stax2.validation.XMLValidationSchema;
-import org.codehaus.stax2.validation.XMLValidationSchemaFactory;
 
 import org.junit.jupiter.api.Test;
 
@@ -36,12 +34,8 @@ public class TestValidationAfterFailure
         w.writeStartElement("root");
         w.writeEmptyElement("leaf");
         w.writeRaw("\uD83D", false);
-        try {
-            w.writeEmptyElement("last");
-            fail("Should not ignore unpaired surrogate");
-        } catch (XMLStreamException e) {
-            verifyException(e, "surrogate");
-        }
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> w.writeEmptyElement("last")), "surrogate");
         _finish(w, "<root><leaf<last/></root>");
     }
 
@@ -52,7 +46,7 @@ public class TestValidationAfterFailure
         w.writeStartElement("root");
         w.writeStartElement("leaf");
         w.writeRaw("\uD83D", false);
-        _failEndElement(w, "surrogate");
+        verifyException(assertThrows(XMLStreamException.class, w::writeEndElement), "surrogate");
         _finish(w, "<root><leaf<last/></root>");
     }
 
@@ -63,7 +57,7 @@ public class TestValidationAfterFailure
         w.writeStartElement("root");
         w.writeStartElement("leaf");
         w.writeCharacters("x\uD83D");
-        _failEndElement(w, "surrogate");
+        verifyException(assertThrows(XMLStreamException.class, w::writeEndElement), "surrogate");
         _finish(w, "<root><leaf>x<last/></root>");
     }
 
@@ -73,12 +67,8 @@ public class TestValidationAfterFailure
         XMLStreamWriter2 w = _writer(DTD_REQUIRED_ATTR);
         w.writeStartElement("root");
         w.writeEmptyElement("leaf");
-        try {
-            w.writeEmptyElement("last");
-            fail("Should report missing attribute");
-        } catch (XMLStreamException e) {
-            verifyException(e, "required attribute");
-        }
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> w.writeEmptyElement("last")), "required attribute");
         _finish(w, "<root><leaf<last/></root>");
     }
 
@@ -88,18 +78,8 @@ public class TestValidationAfterFailure
         XMLStreamWriter2 w = _writer(DTD_REQUIRED_ATTR);
         w.writeStartElement("root");
         w.writeStartElement("leaf");
-        _failEndElement(w, "required attribute");
+        verifyException(assertThrows(XMLStreamException.class, w::writeEndElement), "required attribute");
         _finish(w, "<root><leaf<last/></root>");
-    }
-
-    private void _failEndElement(XMLStreamWriter2 w, String msg)
-    {
-        try {
-            w.writeEndElement();
-            fail("Should have failed with: " + msg);
-        } catch (XMLStreamException e) {
-            verifyException(e, msg);
-        }
     }
 
     // Only valid if validator knows that "leaf" has been closed
@@ -116,9 +96,7 @@ public class TestValidationAfterFailure
     {
         XMLStreamWriter2 w = (XMLStreamWriter2)
                 getOutputFactory().createXMLStreamWriter(_bytes, "UTF-8");
-        XMLValidationSchemaFactory f = XMLValidationSchemaFactory.newInstance(
-                XMLValidationSchema.SCHEMA_ID_DTD);
-        w.validateAgainst(f.createSchema(new StringReader(dtd)));
+        w.validateAgainst(parseDTDSchema(dtd));
         return w;
     }
 }

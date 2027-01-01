@@ -575,9 +575,7 @@ public abstract class StreamWriterBase
                  * write empty element), but need to do same processing.
                  */
                 _stateStartElementOpen = false;
-                if (_validator != null) {
-                    _vldContent = _validator.validateElementAndAttributes();
-                }
+                _validateElementAndAttributes();
                 _xmlWriter.writeStartTagEmptyEnd();
             } else { // Otherwise, full end element
                 _xmlWriter.writeEndTag(thisElem.getName());
@@ -589,10 +587,7 @@ public abstract class StreamWriterBase
         }
 
         // Time to validate?
-        if (_validator != null) {
-            _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
-                    thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
-        }
+        _validateElementEnd(thisElem);
     }
 
     @Override
@@ -1413,34 +1408,45 @@ public abstract class StreamWriterBase
         throws XMLStreamException
     {
         _stateStartElementOpen = false;
-        final OutputElement thisElem = _currElem;
-        try {
+        if (!emptyElem) {
+            _validateElementAndAttributes();
             try {
-                if (_validator != null) {
-                    _vldContent = _validator.validateElementAndAttributes();
-                }
-            } finally {
-                // Empty element must be popped before output, and even if validation fails
-                if (emptyElem) {
-                    _popElement();
-                }
-            }
-            if (emptyElem) {
-                _xmlWriter.writeStartTagEmptyEnd();
-            } else {
                 _xmlWriter.writeStartTagEnd();
+            } catch (IOException ioe) {
+                throw new IoStreamException(ioe);
             }
-        } catch (IOException ioe) {
-            XMLStreamException e = new IoStreamException(ioe);
-            throw emptyElem ? _elementEndFailed(thisElem, e) : e;
-        } catch (XMLStreamException e) {
-            throw emptyElem ? _elementEndFailed(thisElem, e) : e;
+            return;
         }
 
         // Need bit more special handling for empty elements...
-        if (emptyElem && _validator != null) {
-            _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
-                    thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
+        final OutputElement thisElem = _currElem;
+        try {
+            try {
+                _validateElementAndAttributes();
+            } finally { // must be popped before output, and even if validation fails
+                _popElement();
+            }
+            _xmlWriter.writeStartTagEmptyEnd();
+        } catch (IOException ioe) {
+            throw _elementEndFailed(thisElem, new IoStreamException(ioe));
+        } catch (XMLStreamException e) {
+            throw _elementEndFailed(thisElem, e);
+        }
+        _validateElementEnd(thisElem);
+    }
+
+    private final void _validateElementAndAttributes() throws XMLStreamException
+    {
+        if (_validator != null) {
+            _vldContent = _validator.validateElementAndAttributes();
+        }
+    }
+
+    private final void _validateElementEnd(OutputElement elem) throws XMLStreamException
+    {
+        if (_validator != null) {
+            _vldContent = _validator.validateElementEnd(elem.getLocalName(),
+                    elem.getNonNullNamespaceURI(), elem.getNonNullPrefix());
         }
     }
 
@@ -1453,14 +1459,11 @@ public abstract class StreamWriterBase
      */
     private final XMLStreamException _elementEndFailed(OutputElement elem, XMLStreamException e)
     {
-        if (_validator != null) {
-            try {
-                _vldContent = _validator.validateElementEnd(elem.getLocalName(),
-                        elem.getNonNullNamespaceURI(), elem.getNonNullPrefix());
-            } catch (XMLStreamException e2) { // original problem more relevant
-                if (e2 != e) {
-                    e.addSuppressed(e2);
-                }
+        try {
+            _validateElementEnd(elem);
+        } catch (XMLStreamException e2) { // original problem more relevant
+            if (e2 != e) {
+                e.addSuppressed(e2);
             }
         }
         return e;
