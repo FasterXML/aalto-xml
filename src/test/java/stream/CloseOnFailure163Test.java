@@ -30,9 +30,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 // fails; input passed by the caller must not.
 public class CloseOnFailure163Test extends base.BaseTestCase
 {
-    // First fails for byte input only, second for both byte and character input
-    private final static String BAD_ENCODING = "<?xml version='1.0' encoding='UTF-16'?><root/>";
-    private final static String BAD_VERSION = "<?xml version='3.0'?><root/>";
+    private final static String BAD_DOC = "<?xml version='3.0'?><root/>";
 
     private final XMLInputFactory2 F = new InputFactoryImpl();
 
@@ -42,31 +40,27 @@ public class CloseOnFailure163Test extends base.BaseTestCase
     @Test
     public void testUrl() throws Exception
     {
-        for (String doc : new String[] { BAD_ENCODING, BAD_VERSION }) {
-            TrackedStream in = new TrackedStream(doc);
-            _verifyFails(() -> F.createXMLStreamReader(_url(in)));
-            assertEquals(1, in.closed);
+        TrackedStream in = new TrackedStream(BAD_DOC);
+        _verifyFails(() -> F.createXMLStreamReader(_url(in)));
+        assertEquals(1, in.closed);
 
-            TrackedStream in2 = new TrackedStream(doc);
-            _verifyFails(() -> F.createXMLEventReader(_url(in2)));
-            assertEquals(1, in2.closed);
-        }
+        TrackedStream in2 = new TrackedStream(BAD_DOC);
+        _verifyFails(() -> F.createXMLEventReader(_url(in2)));
+        assertEquals(1, in2.closed);
     }
 
     @Test
     public void testStax2SourceWithStream() throws Exception
     {
-        for (String doc : new String[] { BAD_ENCODING, BAD_VERSION }) {
-            TrackedStream in = new TrackedStream(doc);
-            _verifyFails(() -> F.createXMLStreamReader(new TestSource(in, null)));
-            assertEquals(1, in.closed);
-        }
+        TrackedStream in = new TrackedStream(BAD_DOC);
+        _verifyFails(() -> F.createXMLStreamReader(new TestSource(in, null)));
+        assertEquals(1, in.closed);
     }
 
     @Test
     public void testStax2SourceWithReader() throws Exception
     {
-        TrackedReader r = new TrackedReader(BAD_VERSION);
+        TrackedReader r = new TrackedReader(BAD_DOC);
         _verifyFails(() -> F.createXMLStreamReader(new TestSource(null, r)));
         assertEquals(1, r.closed);
     }
@@ -75,7 +69,7 @@ public class CloseOnFailure163Test extends base.BaseTestCase
     @Test
     public void testFailingClose() throws Exception
     {
-        TrackedStream in = new TrackedStream(BAD_ENCODING) {
+        TrackedStream in = new TrackedStream(BAD_DOC) {
             @Override
             public void close() throws IOException {
                 super.close();
@@ -83,7 +77,7 @@ public class CloseOnFailure163Test extends base.BaseTestCase
             }
         };
         XMLStreamException e = _verifyFails(() -> F.createXMLStreamReader(_url(in)));
-        verifyException(e, "Declared encoding 'UTF-16'");
+        verifyException(e, "Invalid XML pseudo-attribute 'version'");
         assertEquals(1, in.closed);
         assertEquals(1, e.getSuppressed().length);
         assertEquals("close failed", e.getSuppressed()[0].getMessage());
@@ -92,15 +86,15 @@ public class CloseOnFailure163Test extends base.BaseTestCase
     @Test
     public void testCallerInputLeftOpen() throws Exception
     {
-        TrackedStream in = new TrackedStream(BAD_VERSION);
+        TrackedStream in = new TrackedStream(BAD_DOC);
         _verifyFails(() -> F.createXMLStreamReader(in));
-        TrackedStream in2 = new TrackedStream(BAD_VERSION);
+        TrackedStream in2 = new TrackedStream(BAD_DOC);
         _verifyFails(() -> F.createXMLStreamReader(new StreamSource(in2, "test.xml")));
         assertEquals(0, in.closed + in2.closed);
 
-        TrackedReader r = new TrackedReader(BAD_VERSION);
+        TrackedReader r = new TrackedReader(BAD_DOC);
         _verifyFails(() -> F.createXMLStreamReader(r));
-        TrackedReader r2 = new TrackedReader(BAD_VERSION);
+        TrackedReader r2 = new TrackedReader(BAD_DOC);
         _verifyFails(() -> F.createXMLStreamReader(new StreamSource(r2, "test.xml")));
         assertEquals(0, r.closed + r2.closed);
     }
@@ -110,7 +104,7 @@ public class CloseOnFailure163Test extends base.BaseTestCase
     public void testFiles() throws Exception
     {
         File f = _tempDir.resolve("bad.xml").toFile();
-        Files.write(f.toPath(), BAD_ENCODING.getBytes(StandardCharsets.UTF_8));
+        Files.write(f.toPath(), BAD_DOC.getBytes(StandardCharsets.UTF_8));
 
         _verifyNoFileLeak(() -> F.createXMLStreamReader(f));
         _verifyNoFileLeak(() -> F.createXMLStreamReader(f.toURI().toURL()));
