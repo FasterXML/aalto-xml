@@ -399,15 +399,7 @@ public abstract class ByteXmlWriter
     public void writeStartTagEmptyEnd()
         throws IOException
     {
-        int ptr = _outputPtr;
-        if ((ptr + 2) > _outputBufferLen) {
-            flushBuffer();
-            ptr = _outputPtr;
-        }
-        byte[] bbuf = _outputBuffer;
-        bbuf[ptr++] = BYTE_SLASH;
-        bbuf[ptr++] = BYTE_GT;
-        _outputPtr = ptr;
+        writeRaw(BYTE_SLASH, BYTE_GT); // will check surrogates
     }
 
     @Override
@@ -501,6 +493,10 @@ public abstract class ByteXmlWriter
         }
         if (vlen > 0) {
             ptr = fastWriteAttrValue(vbuf, offset, vlen, bbuf, ptr);
+            // Pair can not be completed by anything following the value
+            if (_surrogate != 0) {
+                throwUnpairedSurrogate();
+            }
         }
         bbuf[ptr++] = BYTE_QUOT;
         _outputPtr = ptr;

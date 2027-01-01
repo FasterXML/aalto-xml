@@ -62,6 +62,8 @@ Project: aalto-xml
   empty String for unbound prefixes, or if `writeQName()` called after other content)
 #170: Async parser reports wrong locations; accepts "]]>" in text if at the start of
   text or split between input chunks
+#172: Implement new `stax2-api` 4.4.0 `XMLStreamWriter2.writeRaw()` overloads
+ (allow writing raw content within start tag, without closing it)
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.4.0 (from 4.2.2)
 

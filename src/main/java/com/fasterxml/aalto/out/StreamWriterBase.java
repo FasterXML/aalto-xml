@@ -575,22 +575,19 @@ public abstract class StreamWriterBase
                  * write empty element), but need to do same processing.
                  */
                 _stateStartElementOpen = false;
-                if (_validator != null) {
-                    _vldContent = _validator.validateElementAndAttributes();
-                }
+                _validateElementAndAttributes();
                 _xmlWriter.writeStartTagEmptyEnd();
             } else { // Otherwise, full end element
                 _xmlWriter.writeEndTag(thisElem.getName());
             }
         } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
+            throw _elementEndFailed(thisElem, new IoStreamException(ioe));
+        } catch (XMLStreamException e) {
+            throw _elementEndFailed(thisElem, e);
         }
 
         // Time to validate?
-        if (_validator != null) {
-            _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
-                    thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
-        }
+        _validateElementEnd(thisElem);
     }
 
     @Override
@@ -1238,44 +1235,56 @@ public abstract class StreamWriterBase
     }
 
     @Override
-    public void writeRaw(String text) throws XMLStreamException
-    {
-        _stateAnyOutput = true;
-        if (_stateStartElementOpen) {
-            _closeStartElement(_stateEmptyElement);
-        }
-        try {
-            _xmlWriter.writeRaw(text, 0, text.length());
-        } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
-        }
+    public void writeRaw(String text) throws XMLStreamException {
+        writeRaw(text, true);
     }
 
     @Override
-    public void writeRaw(String text, int start, int offset) throws XMLStreamException
-    {
-        _stateAnyOutput = true;
-        if (_stateStartElementOpen) {
-            _closeStartElement(_stateEmptyElement);
-        }
-        try {
-            _xmlWriter.writeRaw(text, start, offset);
-        } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
-        }
+    public void writeRaw(String text, int offset, int length) throws XMLStreamException {
+        writeRaw(text, offset, length, true);
     }
 
     @Override
-    public void writeRaw(char[] text, int offset, int length) throws XMLStreamException
+    public void writeRaw(char[] text, int offset, int length) throws XMLStreamException {
+        writeRaw(text, offset, length, true);
+    }
+
+    @Override
+    public void writeRaw(String text, boolean closeOpenStart)
+        throws XMLStreamException
     {
-        _stateAnyOutput = true;
-        if (_stateStartElementOpen) {
-            _closeStartElement(_stateEmptyElement);
-        }
+        writeRaw(text, 0, text.length(), closeOpenStart);
+    }
+
+    @Override
+    public void writeRaw(String text, int offset, int length, boolean closeOpenStart)
+        throws XMLStreamException
+    {
+        _prepareRawWrite(closeOpenStart);
         try {
             _xmlWriter.writeRaw(text, offset, length);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
+        }
+    }
+
+    @Override
+    public void writeRaw(char[] text, int offset, int length, boolean closeOpenStart)
+        throws XMLStreamException
+    {
+        _prepareRawWrite(closeOpenStart);
+        try {
+            _xmlWriter.writeRaw(text, offset, length);
+        } catch (IOException ioe) {
+            throw new IoStreamException(ioe);
+        }
+    }
+
+    private final void _prepareRawWrite(boolean closeOpenStart) throws XMLStreamException
+    {
+        _stateAnyOutput = true;
+        if (closeOpenStart && _stateStartElementOpen) {
+            _closeStartElement(_stateEmptyElement);
         }
     }
 
@@ -1395,36 +1404,69 @@ public abstract class StreamWriterBase
      * main-level element (not namespace declaration or attribute)
      * is being output; except for end element which is handled differently.
      */
-    /**
-     * Method called to close an open start element, when another
-     * main-level element (not namespace declaration or attribute)
-     * is being output; except for end element which is handled differently.
-     */
     protected void _closeStartElement(boolean emptyElem)
         throws XMLStreamException
     {
         _stateStartElementOpen = false;
-        if (_validator != null) {
-            _vldContent = _validator.validateElementAndAttributes();
-        }
-        try {
-            if (emptyElem) {
-                _xmlWriter.writeStartTagEmptyEnd();
-            } else {
+        if (!emptyElem) {
+            _validateElementAndAttributes();
+            try {
                 _xmlWriter.writeStartTagEnd();
+            } catch (IOException ioe) {
+                throw new IoStreamException(ioe);
             }
-        } catch (IOException ioe) {
-            throw new IoStreamException(ioe);
+            return;
         }
 
         // Need bit more special handling for empty elements...
-        if (emptyElem) {
-            OutputElement thisElem = _popElement();
-            if (_validator != null) {
-                _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
-                        thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
+        final OutputElement thisElem = _currElem;
+        try {
+            try {
+                _validateElementAndAttributes();
+            } finally { // must be popped before output, and even if validation fails
+                _popElement();
+            }
+            _xmlWriter.writeStartTagEmptyEnd();
+        } catch (IOException ioe) {
+            throw _elementEndFailed(thisElem, new IoStreamException(ioe));
+        } catch (XMLStreamException e) {
+            throw _elementEndFailed(thisElem, e);
+        }
+        _validateElementEnd(thisElem);
+    }
+
+    private final void _validateElementAndAttributes() throws XMLStreamException
+    {
+        if (_validator != null) {
+            _vldContent = _validator.validateElementAndAttributes();
+        }
+    }
+
+    private final void _validateElementEnd(OutputElement elem) throws XMLStreamException
+    {
+        if (_validator != null) {
+            _vldContent = _validator.validateElementEnd(elem.getLocalName(),
+                    elem.getNonNullNamespaceURI(), elem.getNonNullPrefix());
+        }
+    }
+
+    /**
+     * Method called if validation or output fails when closing an element that has
+     * already been popped: validator still needs to be told that the element ended,
+     * to keep it in sync with the writer.
+     *
+     * @return Exception passed in, for caller to throw
+     */
+    private final XMLStreamException _elementEndFailed(OutputElement elem, XMLStreamException e)
+    {
+        try {
+            _validateElementEnd(elem);
+        } catch (XMLStreamException e2) { // original problem more relevant
+            if (e2 != e) {
+                e.addSuppressed(e2);
             }
         }
+        return e;
     }
 
     /**
