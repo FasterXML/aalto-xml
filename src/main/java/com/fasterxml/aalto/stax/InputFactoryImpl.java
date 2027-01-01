@@ -15,6 +15,7 @@
 
 package com.fasterxml.aalto.stax;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -504,7 +505,7 @@ public final class InputFactoryImpl
             try {
                 URL url = URLUtil.urlFromSystemId(sysId);
                 in = URLUtil.inputStreamFromURL(url);
-                return StreamReaderImpl.construct(ByteSourceBootstrapper.construct(cfg, in));
+                return constructOwnedSR(ByteSourceBootstrapper.construct(cfg, in), in);
             } catch (IOException ioe) {
                 throw new IoStreamException(ioe);
             }
@@ -538,11 +539,11 @@ public final class InputFactoryImpl
         try {
             InputStream in = ss.constructInputStream();
             if (in != null) {
-                return StreamReaderImpl.construct(ByteSourceBootstrapper.construct(cfg, in));
+                return constructOwnedSR(ByteSourceBootstrapper.construct(cfg, in), in);
             }
             Reader r = ss.constructReader();
             if (r != null) {
-                return StreamReaderImpl.construct(CharSourceBootstrapper.construct(cfg, r));
+                return constructOwnedSR(CharSourceBootstrapper.construct(cfg, r), r);
             }
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
@@ -562,7 +563,7 @@ public final class InputFactoryImpl
         }
         // Construct from URL? Must auto-close:
         ReaderConfig cfg = getNonSharedConfig(URLUtil.urlToSystemId(src), null, null, forEventReader, true);
-        return StreamReaderImpl.construct(ByteSourceBootstrapper.construct(cfg, in));
+        return constructOwnedSR(ByteSourceBootstrapper.construct(cfg, in), in);
     }
 
     protected XMLStreamReader2 constructSR(File f, boolean forEventReader)
@@ -573,9 +574,29 @@ public final class InputFactoryImpl
             String systemId = URLUtil.fileToSystemId(f);
         // Construct from File? Must auto-close:
             ReaderConfig cfg = getNonSharedConfig(systemId, null, null, forEventReader, true);
-            return StreamReaderImpl.construct(ByteSourceBootstrapper.construct(cfg, in));
+            return constructOwnedSR(ByteSourceBootstrapper.construct(cfg, in), in);
         } catch (IOException ioe) {
             throw new IoStreamException(ioe);
+        }
+    }
+
+    /**
+     * Method for constructing a reader for input source that was opened by this
+     * factory and that caller has no access to: if construction fails, source
+     * has to be closed here as there is no reader to close it through.
+     */
+    private XMLStreamReader2 constructOwnedSR(InputBootstrapper bs, Closeable src)
+        throws XMLStreamException
+    {
+        try {
+            return StreamReaderImpl.construct(bs);
+        } catch (XMLStreamException | RuntimeException | Error e) {
+            try {
+                src.close();
+            } catch (IOException ioe) {
+                e.addSuppressed(ioe);
+            }
+            throw e;
         }
     }
 

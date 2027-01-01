@@ -42,6 +42,8 @@ Project: aalto-xml
 #159: Replacement character from `IllegalCharHandler` is changed to linefeed or space
 #160: Blocking parser accepts invalid characters in namespace URIs
  (also: fails on non-ASCII characters in namespace URIs of ISO-8859-1 documents)
+#163: Input stream opened by `InputFactoryImpl` not closed if creating
+  `XMLStreamReader` fails
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 
