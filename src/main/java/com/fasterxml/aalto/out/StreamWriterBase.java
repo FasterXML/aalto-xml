@@ -551,20 +551,8 @@ public abstract class StreamWriterBase
             _reportNwfStructure("No open start element, when trying to write end element");
         }
 
-        OutputElement thisElem = _currElem;
-
         // Ok, and then let's pop that element from the stack
-        _currElem = thisElem.getParent();
-        // State must be changed along with the current element, before output: otherwise
-        // failure to write end tag would leave virtual root as an element to close
-        if (_currElem.isRoot()) { // (note: we have dummy placeholder elem that contains doc)
-            _state = State.EPILOG;
-        }
-        if (_poolSize < MAX_POOL_SIZE) {
-            thisElem.addToPool(_outputElemPool);
-            _outputElemPool = thisElem;
-            ++_poolSize;
-        }
+        OutputElement thisElem = _popElement();
 
         if (_cfgCheckStructure) {
             /*
@@ -1424,21 +1412,34 @@ public abstract class StreamWriterBase
 
         // Need bit more special handling for empty elements...
         if (emptyElem) {
-            OutputElement thisElem = _currElem;
+            OutputElement thisElem = _popElement();
             if (_validator != null) {
                 _vldContent = _validator.validateElementEnd(thisElem.getLocalName(),
                         thisElem.getNonNullNamespaceURI(), thisElem.getNonNullPrefix());
             }
-            _currElem = thisElem.getParent();
-            if (_currElem.isRoot()) { // Did we close the root? (isRoot() returns true for the virtual "document node")
-                _state = State.EPILOG;
-            }
-            if (_poolSize < MAX_POOL_SIZE) {
-                thisElem.addToPool(_outputElemPool);
-                _outputElemPool = thisElem;
-                ++_poolSize;
-            }
         }
+    }
+
+    /**
+     * Method called to make parent of the current element the new current element.
+     * Updates all related state, and needs to be called before output or validation of
+     * the element end: if those fail, element must not be left to be closed again.
+     *
+     * @return Element that was closed (still usable until next element is started)
+     */
+    private final OutputElement _popElement()
+    {
+        OutputElement elem = _currElem;
+        _currElem = elem.getParent();
+        if (_currElem.isRoot()) { // Did we close the root? (isRoot() returns true for the virtual "document node")
+            _state = State.EPILOG;
+        }
+        if (_poolSize < MAX_POOL_SIZE) {
+            elem.addToPool(_outputElemPool);
+            _outputElemPool = elem;
+            ++_poolSize;
+        }
+        return elem;
     }
 
     protected final boolean inPrologOrEpilog() {

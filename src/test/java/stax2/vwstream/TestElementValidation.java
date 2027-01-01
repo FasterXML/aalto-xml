@@ -266,6 +266,40 @@ public class TestElementValidation
     }
 
     /**
+     * Element is closed even if validator reports a problem at its end: must not
+     * be closed again when closing the writer
+     */
+    @Test
+    public void testCloseAfterFailedElementEnd() throws XMLStreamException
+    {
+        for (int i = 0; i < 2; ++i) {
+            StringWriter strw = new StringWriter();
+            XMLStreamWriter2 sw = (XMLStreamWriter2) getOutputFactory().createXMLStreamWriter(strw);
+            sw.validateAgainst(new NameCollector() {
+                @Override
+                public int validateElementEnd(String localName, String uri, String prefix) {
+                    if (localName.equals("bad")) {
+                        throw new IllegalStateException("Failed: " + localName);
+                    }
+                    return super.validateElementEnd(localName, uri, prefix);
+                }
+            });
+            sw.writeStartElement("root");
+            if (i == 0) {
+                sw.writeStartElement("bad");
+                verifyException(assertThrows(IllegalStateException.class,
+                        () -> sw.writeEndElement()), "Failed: bad");
+            } else {
+                sw.writeEmptyElement("bad");
+                verifyException(assertThrows(IllegalStateException.class,
+                        () -> sw.writeCharacters("text")), "Failed: bad");
+            }
+            sw.close();
+            assertEquals("<root><bad/></root>", strw.toString());
+        }
+    }
+
+    /**
      * Validator that accepts everything, and keeps track of element names
      */
     private static class NameCollector extends XMLValidator implements XMLValidationSchema

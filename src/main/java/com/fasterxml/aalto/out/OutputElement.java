@@ -145,18 +145,6 @@ final class OutputElement
 
 
     /**
-     * Method called to reuse a recycled instance, as is, with same
-     * name.
-     */
-    public void relink(OutputElement parent)
-    {
-        _parent = parent;
-        _nsBinder = parent._nsBinder;
-        _defaultNsURI = parent._defaultNsURI;
-        _declaredDefaultNsURI = parent._declaredDefaultNsURI;
-    }
-
-    /**
      * Method called to reuse a pooled instance, but with different
      * name
      */
@@ -226,7 +214,7 @@ final class OutputElement
     }
 
     public boolean hasEmptyDefaultNs() {
-        return (_defaultNsURI == null) || (_defaultNsURI.length() == 0);
+        return _defaultNsURI.isEmpty();
     }
 
     public QName getQName() {
