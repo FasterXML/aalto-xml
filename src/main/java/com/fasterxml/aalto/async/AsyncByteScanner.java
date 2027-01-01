@@ -275,6 +275,8 @@ public abstract class AsyncByteScanner
      * Number of (unescaped) ']' characters of text immediately before the current input
      * position; 0 if it follows anything else. Needed to recognize "]]>", not allowed in text,
      * when split across input buffers, or between segments of text.
+     *
+     * @since 1.5.0
      */
     protected int _textBrackets = 0;
 
@@ -286,7 +288,11 @@ public abstract class AsyncByteScanner
 
     private int _systemIdLength;
 
-    // Whether the last byte of DOCTYPE public or system id being parsed was CR
+    /**
+     * Whether the last byte of DOCTYPE public or system id being parsed was CR
+     *
+     * @since 1.5.0
+     */
     private boolean _prevIdByteCR;
 
     // Number of bytes of the optional initial UTF-8 BOM read; 3 once check is complete
@@ -843,6 +849,8 @@ public abstract class AsyncByteScanner
     /**
      * Method called to check that ']' characters just handled (see {@link #_textBrackets})
      * do not start "]]>". If there is no more input, check is left for the next call.
+     *
+     * @since 1.5.0
      */
     protected final void verifyTextAfterBrackets() throws XMLStreamException
     {
@@ -853,6 +861,7 @@ public abstract class AsyncByteScanner
 
     /**
      * @param next Byte that follows ']' characters handled, if any
+     * @since 1.5.0
      */
     protected final void verifyTextAfterBrackets(byte next) throws XMLStreamException
     {
@@ -970,6 +979,7 @@ public abstract class AsyncByteScanner
     /**
      * @return Number of bytes stored in {@link #_pendingInput}, when it contains either
      *   CR or part of a multi-byte character
+     * @since 1.5.0
      */
     protected final int pendingByteCount()
     {
@@ -1948,6 +1958,8 @@ public abstract class AsyncByteScanner
     /**
      * Method for counting linefeeds within public and system ids: to be called for
      * every byte, including the closing quote.
+     *
+     * @since 1.5.0
      */
     private final void _markLFInDoctypeId(byte b)
     {

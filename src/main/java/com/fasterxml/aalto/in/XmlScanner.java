@@ -339,6 +339,7 @@ public abstract class XmlScanner
      * @param pastBytesOrChars Number of bytes or chars before the start of current input buffer
      * @param row Current row (0-based)
      * @param rowStartOffset Offset of the start of current row, relative to current input buffer
+     * @since 1.5.0
      */
     final void initLocation(long pastBytesOrChars, int row, int rowStartOffset)
     {
@@ -349,6 +350,8 @@ public abstract class XmlScanner
 
     /**
      * Method for setting start location of an event to current location.
+     *
+     * @since 1.5.0
      */
     protected abstract void setStartLocation();
 
@@ -356,6 +359,7 @@ public abstract class XmlScanner
      * Method for setting start location of an event, when part of it has already been read.
      *
      * @param alreadyRead Number of bytes or chars of the event read: can not include linefeeds
+     * @since 1.5.0
      */
     protected final void setStartLocation(int alreadyRead)
     {

@@ -204,6 +204,8 @@ public final class ByteSourceBootstrapper
      * Characters consumed by the bootstrapper so far (e.g., the XML declaration / BOM)
      * are never seen by the Reader, so need to be included in location of the
      * {@link ReaderScanner}. See [aalto-xml#73].
+     *
+     * @since 1.5.0
      */
     private XmlScanner _createReaderScanner(Reader r)
     {
@@ -525,6 +527,8 @@ public final class ByteSourceBootstrapper
     /**
      * Method for loading more input, retaining unread bytes (if any): all bytes of a
      * multi-byte character need to be in the buffer, since it may be pushed back.
+     *
+     * @since 1.5.0
      */
     private void loadMore(int minimum)
         throws IOException, XMLStreamException
