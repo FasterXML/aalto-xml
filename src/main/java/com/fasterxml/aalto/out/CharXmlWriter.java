@@ -490,7 +490,7 @@ public final class CharXmlWriter
         while (len > 0) {
             char[] buf = _copyBuffer;
             final int blen = buf.length;
-            int len2 = (len < blen) ? len : blen;
+            int len2 = chunkLength(text, offset, len, blen);
             text.getChars(offset, offset+len2, buf, 0);
             writeCharacters(buf, 0, len2);
             offset += len2;
@@ -562,7 +562,7 @@ public final class CharXmlWriter
                     break;
                 }
             } else if (ch >= mEncHighChar) {
-                writeAsEntity(ch);
+                offset = writeNonEncodable(ch, cbuf, offset, len);
                 continue main_loop;
             }
             if (_outputPtr >= _outputBufferLen) {
@@ -765,13 +765,15 @@ public final class CharXmlWriter
                 fastWriteRaw(" PUBLIC \"");
                 // !!! TBI: verify public id
                 fastWriteRaw(publicId);
-                fastWriteRaw("\" \"");
+                fastWriteRaw('"', ' ');
             } else {
-                fastWriteRaw(" SYSTEM \"");
+                fastWriteRaw(" SYSTEM ");
             }
+            final char quote = quoteForSystemId(systemId);
+            fastWriteRaw(quote);
             // !!! TBI: verify system id
             fastWriteRaw(systemId);
-            fastWriteRaw('"');
+            fastWriteRaw(quote);
         }
         // Hmmh. Should we output empty internal subset?
         if (internalSubset != null && internalSubset.length() > 0) {
@@ -1045,7 +1047,7 @@ public final class CharXmlWriter
         while (len > 0) {
             char[] buf = _copyBuffer;
             final int blen = buf.length;
-            int len2 = (len < blen) ? len : blen;
+            int len2 = chunkLength(value, offset, len, blen);
             value.getChars(offset, offset+len2, buf, 0);
             writeAttrValue(buf, 0, len2);
             offset += len2;
@@ -1110,11 +1112,13 @@ public final class CharXmlWriter
                     _outputBuffer[_outputPtr++] = ch;
                     continue main_loop;
                 }
+                writeAsEntity(ch);
             } else if (ch < mEncHighChar) {
                 _outputBuffer[_outputPtr++] = ch;
                 continue main_loop;
+            } else {
+                offset = writeNonEncodable(ch, cbuf, offset, len);
             }
-            writeAsEntity(ch);
 
             /* Invariant regarding output buffer length might not hold
              * any more? (due to escaping)
@@ -1177,7 +1181,7 @@ public final class CharXmlWriter
                     break;
                 }
             } else if (ch >= mEncHighChar) {
-                writeAsEntity(ch);
+                offset = writeNonEncodable(ch, cbuf, offset, len);
                 continue main_loop;
             }
             if (_outputPtr >= _outputBufferLen) {
@@ -1460,6 +1464,41 @@ public final class CharXmlWriter
             fastWriteRaw(' ');
         }
         fastWriteRaw("-->");
+    }
+
+    /**
+     * Method called to output a character that can not be expressed natively
+     * using the encoding, in content that allows character entities. Surrogate
+     * pairs need to be combined, as they must be output as a single entity.
+     *
+     * @return Input offset after handling the character: one more than what
+     *   was passed in if second half of a surrogate pair was also consumed
+     */
+    private final int writeNonEncodable(int ch, char[] cbuf, int offset, int end)
+        throws IOException, XMLStreamException
+    {
+        if (ch < SURR1_FIRST || ch > SURR2_LAST) {
+            writeAsEntity(ch);
+            return offset;
+        }
+        // Note: content is never split between halves of a pair (see "chunkLength()")
+        if (offset >= end) {
+            throwUnpairedSurrogate(ch);
+        }
+        writeAsEntity(calcSurrogate(ch, cbuf[offset], " in content"));
+        return offset+1;
+    }
+
+    /**
+     * Method for determining how much of the remaining textual content to copy and
+     * output next, given maximum length; ensures surrogate pairs are not split.
+     */
+    private static int chunkLength(String text, int offset, int len, int maxLen)
+    {
+        if (len <= maxLen) {
+            return len;
+        }
+        return Character.isHighSurrogate(text.charAt(offset + maxLen - 1)) ? (maxLen - 1) : maxLen;
     }
 
     protected final void writeAsEntity(int c)

@@ -1,6 +1,7 @@
 package wstream;
 
 import java.io.*;
+import java.util.*;
 
 import javax.xml.stream.*;
 
@@ -170,5 +171,145 @@ public class TestNameEncoding
         XMLInputFactory2 f = newInputFactory();
         return f.createXMLStreamReader(new ByteArrayInputStream(content));
     }
-}
 
+    /*
+    ////////////////////////////////////////////////////////
+    // Tests for prefixed names, symbol table handling
+    ////////////////////////////////////////////////////////
+     */
+
+    // Last one is handled by char-backed writer, others by byte-backed ones
+    private final static String[] ENCODINGS = {
+        ENC_UTF8, ENC_LATIN1, ENC_ASCII, "UTF-16BE"
+    };
+
+    @Test
+    public void testPrefixedNames() throws Exception
+    {
+        for (String name : new String[] { NAME_ASCII, NAME_LATIN1, NAME_UTF8 }) {
+            verifyNames(newOutputFactory(), ENC_UTF8, name, Arrays.asList(name, "x"));
+            verifyNames(newOutputFactory(), "UTF-16BE", name, Arrays.asList(name, "x"));
+        }
+        verifyNames(newOutputFactory(), ENC_LATIN1, NAME_LATIN1, Arrays.asList(NAME_LATIN1, "x"));
+        verifyNames(newOutputFactory(), ENC_ASCII, NAME_ASCII, Arrays.asList(NAME_ASCII, "x"));
+    }
+
+    /**
+     * Enough names to make symbol table grow; second round will use names
+     * merged in factory's shared table.
+     */
+    @Test
+    public void testManyNames() throws Exception
+    {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < 2000; ++i) {
+            names.add("name" + Integer.toString(i * 7919, 36));
+        }
+        for (String enc : ENCODINGS) {
+            XMLOutputFactory2 f = newOutputFactory();
+            verifyNames(f, enc, "ns", names);
+            verifyNames(f, enc, "ns", names);
+        }
+    }
+
+    /**
+     * "Aa" and "BB" have same hash code, so all combinations collide
+     */
+    @Test
+    public void testCollidingNames() throws Exception
+    {
+        List<String> names = Arrays.asList("");
+        for (int i = 0; i < 6; ++i) {
+            List<String> next = new ArrayList<>();
+            for (String base : names) {
+                next.add(base + "Aa");
+                next.add(base + "BB");
+            }
+            names = next;
+        }
+        assertEquals(64, names.size());
+        for (String enc : ENCODINGS) {
+            XMLOutputFactory2 f = newOutputFactory();
+            verifyNames(f, enc, "ns", names);
+            verifyNames(f, enc, "ns", names);
+        }
+    }
+
+    /**
+     * Names that do not fit in output buffer need special handling
+     */
+    @Test
+    public void testLongNames() throws Exception
+    {
+        for (int length : new int[] { 1000, 3990, 9000 }) {
+            char[] ch = new char[length];
+            Arrays.fill(ch, 'n');
+            String name = new String(ch);
+            for (String enc : ENCODINGS) {
+                verifyNames(newOutputFactory(), enc, "ns", Arrays.asList(name, "x", name + "2"));
+            }
+        }
+    }
+
+    @Test
+    public void testInvalidPrefixesAndSurrogates() throws Exception
+    {
+        for (String enc : new String[] { ENC_UTF8, ENC_LATIN1, ENC_ASCII }) {
+            XMLStreamWriter sw = newOutputFactory().createXMLStreamWriter(new ByteArrayOutputStream(), enc);
+            sw.writeStartElement("root");
+            verifyException(assertThrows(XMLStreamException.class,
+                    () -> sw.writeAttribute("a b", "urn:x", "attr", "")), "invalid name");
+            verifyException(assertThrows(XMLStreamException.class,
+                    () -> sw.writeAttribute("", "")), "empty name");
+            // Unpaired surrogates: second half first; missing second half
+            for (String name : new String[] { "\uDE00", "\uD83D", "a\uDE00", "a\uD83D" }) {
+                verifyException(assertThrows(XMLStreamException.class,
+                        () -> sw.writeAttribute(name, "")), "surrogate");
+            }
+        }
+    }
+
+    /**
+     * Writes document with given names used for elements and attributes,
+     * both with and without prefix, and verifies they are read back as is.
+     */
+    private void verifyNames(XMLOutputFactory2 f, String enc, String prefix, List<String> names)
+        throws Exception
+    {
+        final String URI = "urn:names";
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        XMLStreamWriter sw = f.createXMLStreamWriter(bos, enc);
+        sw.writeStartDocument(enc, "1.0");
+        sw.writeStartElement("root");
+        sw.writeNamespace(prefix, URI);
+        for (String name : names) {
+            sw.writeStartElement(prefix, name, URI);
+            sw.writeAttribute(name, "1");
+            sw.writeAttribute(prefix, URI, name, "2");
+            sw.writeCharacters("");
+            sw.writeEndElement();
+            sw.writeEmptyElement(name);
+        }
+        sw.writeEndElement();
+        sw.writeEndDocument();
+        sw.close();
+
+        XMLStreamReader sr = createReader(bos.toByteArray(), enc);
+        assertTokenType(START_ELEMENT, sr.next());
+        for (String name : names) {
+            assertTokenType(START_ELEMENT, sr.next());
+            assertEquals(name, sr.getLocalName());
+            assertEquals(prefix, sr.getPrefix());
+            assertEquals(2, sr.getAttributeCount());
+            assertEquals("1", sr.getAttributeValue(0));
+            assertEquals(name, sr.getAttributeLocalName(0));
+            assertEquals("2", sr.getAttributeValue(URI, name));
+            assertTokenType(END_ELEMENT, sr.next());
+            assertTokenType(START_ELEMENT, sr.next());
+            assertEquals(name, sr.getLocalName());
+            assertTokenType(END_ELEMENT, sr.next());
+        }
+        assertTokenType(END_ELEMENT, sr.next());
+        sr.close();
+    }
+}

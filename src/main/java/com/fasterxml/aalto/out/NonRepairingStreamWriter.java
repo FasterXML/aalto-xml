@@ -196,7 +196,7 @@ public final class NonRepairingStreamWriter
         }
         _verifyStartElement(prefix, localName);
         _validateElementStart(localName, nsURI, prefix);
-        _writeStartTag(name, false);
+        _writeStartTag(name, false, nsURI);
     }
 
     @Override

@@ -15,6 +15,14 @@ import org.codehaus.stax2.*;
 public abstract class BaseWriterTest
     extends stax2.BaseStax2Test
 {
+    /**
+     * Encodings to cover all writer backends, when used with output streams:
+     * last one is handled by char-backed writer, others by byte-backed ones
+     */
+    protected final static String[] WRITER_ENCODINGS = {
+        "UTF-8", "ISO-8859-1", "US-ASCII", "UTF-16BE"
+    };
+
     public XMLStreamWriter2 getRepairingWriter(Writer w)
         throws XMLStreamException
     {

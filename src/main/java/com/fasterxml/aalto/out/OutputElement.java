@@ -72,7 +72,17 @@ final class OutputElement
      */
     //NamespaceContext _rootNsContext;
 
+    /**
+     * Default namespace as used for looking up bindings: includes hints given by
+     * calling <code>setDefaultNamespace()</code>, which are not output
+     */
     private String _defaultNsURI = "";
+
+    /**
+     * Default namespace that is in effect in the output, based on
+     * declarations written for this element and its ancestors.
+     */
+    private String _declaredDefaultNsURI = "";
 
     private NsBinder _nsBinder = null;
 
@@ -100,21 +110,12 @@ final class OutputElement
         _uri = uri;
         _nsBinder = binder;
         _defaultNsURI = parent._defaultNsURI;
+        _declaredDefaultNsURI = parent._declaredDefaultNsURI;
     }
 
     protected static OutputElement createRoot()
     {
         return new OutputElement();
-    }
-
-    /**
-     * Simplest factory method, which gets called when non-namespace
-     * element output method is called. It is, then, assumed to
-     * use the default namespce.
-     */
-    protected OutputElement createChild(WName name)
-    {
-        return new OutputElement(this, name, _defaultNsURI, _nsBinder);
     }
 
     /**
@@ -135,13 +136,6 @@ final class OutputElement
     /**
      * @return New head of the recycle pool
      */
-    protected OutputElement reuseAsChild(OutputElement parent, WName name)
-    {
-        OutputElement poolHead = _parent;
-        relink(parent, name, _defaultNsURI);
-        return poolHead;
-    }
-
     protected OutputElement reuseAsChild(OutputElement parent, WName name, String nsURI)
     {
         OutputElement poolHead = _parent;
@@ -149,17 +143,6 @@ final class OutputElement
         return poolHead;
     }
 
-
-    /**
-     * Method called to reuse a recycled instance, as is, with same
-     * name.
-     */
-    public void relink(OutputElement parent)
-    {
-        _parent = parent;
-        _nsBinder = parent._nsBinder;
-        _defaultNsURI = parent._defaultNsURI;
-    }
 
     /**
      * Method called to reuse a pooled instance, but with different
@@ -172,6 +155,7 @@ final class OutputElement
         _uri = uri;
         _nsBinder = parent._nsBinder;
         _defaultNsURI = parent._defaultNsURI;
+        _declaredDefaultNsURI = parent._declaredDefaultNsURI;
     }
 
     /**
@@ -204,7 +188,7 @@ final class OutputElement
 
     public String getNonNullPrefix() {
         String p = _name.getPrefix();
-        return (p == null) ? "" : null;
+        return (p == null) ? "" : p;
     }
     public boolean hasPrefix() { return _name.hasPrefix(); }
 
@@ -225,16 +209,17 @@ final class OutputElement
         return (_uri == null) ? "" : _uri;
     }
 
-    public String getDefaultNsURI() {
-        return _defaultNsURI;
+    public String getDeclaredDefaultNsURI() {
+        return _declaredDefaultNsURI;
     }
 
     public boolean hasEmptyDefaultNs() {
-        return (_defaultNsURI == null) || (_defaultNsURI.length() == 0);
+        return _defaultNsURI.isEmpty();
     }
 
     public QName getQName() {
-        return new QName(_uri, _name.getLocalName(), _name.getPrefix());
+        // note: QName does not accept null as prefix
+        return new QName(_uri, _name.getLocalName(), getNonNullPrefix());
     }
 
     /*
@@ -244,7 +229,12 @@ final class OutputElement
      */
 
     public void setDefaultNsURI(String uri) {
-        _defaultNsURI = uri;
+        // null means "no namespace": canonicalize, as bindings are compared to this value
+        _defaultNsURI = (uri == null) ? "" : uri;
+    }
+
+    public void setDeclaredDefaultNsURI(String uri) {
+        _declaredDefaultNsURI = uri;
     }
 
     public String generatePrefix(NamespaceContext rootNsContext, String prefixBase, int[] seqArr)

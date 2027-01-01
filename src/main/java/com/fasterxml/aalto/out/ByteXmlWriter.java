@@ -25,7 +25,6 @@ import org.codehaus.stax2.ri.typed.AsciiValueEncoder;
 import com.fasterxml.aalto.impl.ErrorConsts;
 import com.fasterxml.aalto.util.XmlCharTypes;
 import com.fasterxml.aalto.util.XmlChars;
-import com.fasterxml.aalto.util.XmlConsts;
 
 import static com.fasterxml.aalto.out.OutputCharTypes.*;
 
@@ -89,6 +88,10 @@ public abstract class ByteXmlWriter
     final static byte BYTE_T = (byte) 't';
     final static byte BYTE_U = (byte) 'u';
     final static byte BYTE_X = (byte) 'x';
+
+    final static byte[] BYTES_DOCTYPE_START = getAscii("<!DOCTYPE ");
+    final static byte[] BYTES_DOCTYPE_PUBLIC = getAscii(" PUBLIC \"");
+    final static byte[] BYTES_DOCTYPE_SYSTEM = getAscii(" SYSTEM ");
 
     final static byte[] BYTES_CDATA_START = getAscii("<![CDATA[");
     final static byte[] BYTES_CDATA_END = getAscii("]]>");
@@ -571,9 +574,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, vbuf[offset]);
-//           reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(vbuf[offset]);
             ++offset;
             --len;
         }
@@ -806,9 +807,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-            // reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -882,7 +881,7 @@ public abstract class ByteXmlWriter
                 }
                 _outputBuffer[_outputPtr++] = (byte)ch;
             } else { // beyond 2-byte encodables; 3-byte, surrogates?
-                offset = outputMultiByteChar(ch, cbuf, offset, len);
+                offset = outputStrictMultiByteChar(ch, cbuf, offset, len);
             }
         }
         return -1;
@@ -928,9 +927,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-//           reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -1212,9 +1209,7 @@ public abstract class ByteXmlWriter
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-            // reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -1280,7 +1275,7 @@ public abstract class ByteXmlWriter
                 }
                 _outputBuffer[_outputPtr++] = (byte)ch;
             } else { // beyond 2-byte encodables; 3-byte, surrogates?
-                offset = outputMultiByteChar(ch, cbuf, offset, len);
+                offset = outputStrictMultiByteChar(ch, cbuf, offset, len);
             }
         }
         return -1;
@@ -1299,17 +1294,37 @@ public abstract class ByteXmlWriter
                          String internalSubset)
         throws IOException, XMLStreamException
     {
-        // !!! TBI
-        //if (true) throw new RuntimeException("DTD not implemented yet");
+        writeRaw(BYTES_DOCTYPE_START); // will check surrogates
+        writeName(rootName);
+        if (systemId != null) {
+            if (publicId != null) {
+                writeRaw(BYTES_DOCTYPE_PUBLIC);
+                // !!! TBI: verify public id
+                writeRaw(publicId, 0, publicId.length());
+                writeRaw(BYTE_QUOT, BYTE_SPACE);
+            } else {
+                writeRaw(BYTES_DOCTYPE_SYSTEM);
+            }
+            final byte quote = (byte) quoteForSystemId(systemId);
+            writeRaw(quote);
+            // !!! TBI: verify system id
+            writeRaw(systemId, 0, systemId.length());
+            writeRaw(quote);
+        }
+        if (internalSubset != null && internalSubset.length() > 0) {
+            writeRaw(BYTE_SPACE, BYTE_LBRACKET);
+            // !!! TBI: verify validity
+            writeRaw(internalSubset, 0, internalSubset.length());
+            writeRaw(BYTE_RBRACKET);
+        }
+        writeRaw(BYTE_GT);
     }
 
     protected int writePIData(char[] cbuf, int offset, int len)
         throws IOException, XMLStreamException
     {
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
-            // reset the temporary surrogate storage
-            _surrogate = 0;
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }
@@ -1372,7 +1387,7 @@ public abstract class ByteXmlWriter
                 }
                 _outputBuffer[_outputPtr++] = (byte)ch;
             } else { // beyond 2-byte encodables; 3-byte, surrogates?
-                offset = outputMultiByteChar(ch, cbuf, offset, len);
+                offset = outputStrictMultiByteChar(ch, cbuf, offset, len);
             }
         }
         return -1;
@@ -1587,7 +1602,7 @@ public abstract class ByteXmlWriter
 
     /*
     /**********************************************************************
-    /* Internal methods, problem reporting
+    /* Helper methods for sub-classes
     /**********************************************************************
      */
 
@@ -1599,19 +1614,17 @@ public abstract class ByteXmlWriter
         throwUnpairedSurrogate(surr);
     }
 
-    protected final void throwUnpairedSurrogate(int code)
-        throws IOException
-    {
-        // Let's flush to make debugging easier
-        flush();
-        throw new IOException("Unpaired surrogate character (0x"+Integer.toHexString(code)+")");
-    }
-
-    /*
-    /**********************************************************************
-    /* Helper methods for sub-classes
-    /**********************************************************************
+    /**
+     * Method called to complete a surrogate pair of which only the first half
+     * (stored in {@link #_surrogate}) has been received so far.
      */
+    protected final void outputPendingSurrogate(int surr2)
+        throws IOException, XMLStreamException
+    {
+        int surr1 = _surrogate;
+        _surrogate = 0;
+        outputSurrogates(surr1, surr2);
+    }
 
     protected final void flushBuffer()
         throws IOException
@@ -1695,21 +1708,6 @@ public abstract class ByteXmlWriter
         }
         buf[ptr++] = ';';
         _outputPtr = ptr;
-    }
-
-    protected final int calcSurrogate(int surr1, int surr2, String context)
-        throws XMLStreamException
-    {
-        // First is known to be valid, but how about the other?
-        if (surr2 < SURR2_FIRST || surr2 > SURR2_LAST) {
-            String msg = "Incomplete surrogate pair"+context+": first char 0x"+Integer.toHexString(surr1)+", second 0x"+Integer.toHexString(surr2);
-            reportNwfContent(msg);
-        }
-        int c = 0x10000 + ((surr1 - SURR1_FIRST) << 10) + (surr2 - SURR2_FIRST);
-        if (c > XmlConsts.MAX_UNICODE_CHAR) { // illegal, as per RFC 3629
-            reportInvalidChar(c);
-        }
-        return c;
     }
 
     /*

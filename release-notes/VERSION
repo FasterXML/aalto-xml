@@ -44,6 +44,7 @@ Project: aalto-xml
  (also: fails on non-ASCII characters in namespace URIs of ISO-8859-1 documents)
 #163: Input stream opened by `InputFactoryImpl` not closed if creating
   `XMLStreamReader` fails
+#165: Fix multiple stream writer problems, extend writer test coverage
 - Update to `oss-parent` v80
 - Update stax2-api dep to 4.3.3 (from 4.2.2)
 

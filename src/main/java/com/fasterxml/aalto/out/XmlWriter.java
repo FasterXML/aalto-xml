@@ -479,4 +479,53 @@ public abstract class XmlWriter
         String msg = MessageFormat.format(format, new Object[] { arg });
         throwOutputError(msg);
     }
+
+    /**
+     * Method called to verify that external identifiers of a DOCTYPE declaration
+     * can be quoted; to be called before calling {@link #writeDTD}.
+     */
+    protected final void verifyDTDIds(String systemId, String publicId)
+        throws XMLStreamException
+    {
+        if (systemId == null) { // neither is output
+            return;
+        }
+        if (publicId != null && publicId.indexOf('"') >= 0) {
+            reportNwfContent("Illegal input: DOCTYPE public identifier contains a double quote");
+        }
+        if (systemId.indexOf('"') >= 0 && systemId.indexOf('\'') >= 0) {
+            reportNwfContent("Illegal input: DOCTYPE system identifier contains both single and double quotes");
+        }
+    }
+
+    /**
+     * @return Quote character to use for given (verified) system identifier of
+     *   a DOCTYPE declaration. Public identifiers can always use double quotes.
+     */
+    protected static char quoteForSystemId(String systemId) {
+        return (systemId.indexOf('"') < 0) ? '"' : '\'';
+    }
+
+    protected final void throwUnpairedSurrogate(int surr)
+        throws IOException
+    {
+        // Let's flush to make debugging easier
+        flush();
+        throw new IOException("Unpaired surrogate character (0x"+Integer.toHexString(surr)+")");
+    }
+
+    protected final int calcSurrogate(int surr1, int surr2, String context)
+        throws XMLStreamException
+    {
+        // First is known to be valid, but how about the other?
+        if (surr2 < SURR2_FIRST || surr2 > SURR2_LAST) {
+            String msg = "Incomplete surrogate pair"+context+": first char 0x"+Integer.toHexString(surr1)+", second 0x"+Integer.toHexString(surr2);
+            reportNwfContent(msg);
+        }
+        int c = 0x10000 + ((surr1 - SURR1_FIRST) << 10) + (surr2 - SURR2_FIRST);
+        if (c > XmlConsts.MAX_UNICODE_CHAR) { // illegal, as per RFC 3629
+            reportInvalidChar(c);
+        }
+        return c;
+    }
 }

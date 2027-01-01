@@ -56,7 +56,7 @@ public final class Latin1XmlWriter
             return;
         }
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }

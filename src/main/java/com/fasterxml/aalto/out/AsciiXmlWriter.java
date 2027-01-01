@@ -53,7 +53,7 @@ public final class AsciiXmlWriter
             return;
         }
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }

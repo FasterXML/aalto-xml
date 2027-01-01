@@ -54,7 +54,7 @@ public final class Utf8XmlWriter
             return;
         }
         if (_surrogate != 0) {
-            outputSurrogates(_surrogate, cbuf[offset]);
+            outputPendingSurrogate(cbuf[offset]);
             ++offset;
             --len;
         }

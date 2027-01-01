@@ -43,4 +43,87 @@ public class WriteRawTest extends base.BaseTestCase
         assertTokenType(END_ELEMENT, r.next());
         r.close();
     }
+
+    // Lengths chosen to cover buffered, partially buffered and direct writes
+    private final static int[] RAW_LENGTHS = { 0, 1, 100, 300, 2000, 4500, 20000 };
+
+    @Test
+    public void testRawUtf8() throws Exception {
+        _testRaw(ENC_UTF8, "<a>x\u00E9\u20AC</a>");
+    }
+
+    @Test
+    public void testRawUtf8Surrogates() throws Exception {
+        _testRaw(ENC_UTF8, "ab\uD83D\uDE00");
+        // odd length, so pairs also get split between internal buffers
+        _testRaw(ENC_UTF8, "a\uD83D\uDE00");
+    }
+
+    @Test
+    public void testRawLatin1() throws Exception {
+        _testRaw(ENC_LATIN1, "<a>x\u00E9</a>");
+    }
+
+    @Test
+    public void testRawAscii() throws Exception {
+        _testRaw(ENC_ASCII, "<a>&amp;</a>");
+    }
+
+    // Not backed by byte-based writer but by character-based one
+    @Test
+    public void testRawUtf16() throws Exception {
+        _testRaw("UTF-16BE", "<a>x\u00E9\u20AC\uD83D\uDE00</a>");
+    }
+
+    private void _testRaw(String enc, String unit) throws Exception
+    {
+        for (int minLength : RAW_LENGTHS) {
+            // only include full units, to keep surrogate pairs intact
+            StringBuilder sb = new StringBuilder();
+            while (sb.length() < minLength) {
+                sb.append(unit);
+            }
+            final String raw = sb.toString();
+            for (int type = 0; type < 3; ++type) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                XMLStreamWriter2 w = (XMLStreamWriter2)
+                        newOutputFactory().createXMLStreamWriter(bytes, enc);
+                w.writeStartElement("root");
+                // Twice, to have different amounts of content buffered
+                for (int i = 0; i < 2; ++i) {
+                    switch (type) {
+                    case 0:
+                        w.writeRaw(raw);
+                        break;
+                    case 1:
+                        w.writeRaw("##" + raw + "#", 2, raw.length());
+                        break;
+                    default:
+                        w.writeRaw(("##" + raw + "#").toCharArray(), 2, raw.length());
+                    }
+                }
+                w.writeEndElement();
+                w.close();
+                assertEquals("<root>" + raw + raw + "</root>", bytes.toString(enc),
+                        "encoding " + enc + ", length " + raw.length() + ", type " + type);
+            }
+        }
+    }
+
+    @Test
+    public void testRawCompletesSurrogatePair() throws Exception
+    {
+        for (String enc : new String[] { ENC_UTF8, ENC_LATIN1, ENC_ASCII }) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            XMLStreamWriter2 w = (XMLStreamWriter2)
+                    newOutputFactory().createXMLStreamWriter(bytes, enc);
+            w.writeStartElement("root");
+            w.writeCharacters("\uD83D");
+            w.writeRaw("\uDE00<a/>");
+            w.writeEndElement();
+            w.close();
+            String exp = enc.equals(ENC_UTF8) ? "\uD83D\uDE00" : "&#x1f600;";
+            assertEquals("<root>" + exp + "<a/></root>", bytes.toString(enc));
+        }
+    }
 }
