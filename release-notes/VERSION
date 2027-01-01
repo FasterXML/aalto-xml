@@ -25,6 +25,7 @@ Project: aalto-xml
 #150: Async parser rejects DOCTYPE with internal subset but no external identifier
 #152: Report conflicting single-byte encoding declarations in UTF-16 and
   UTF-32 documents when creating a blocking reader
+ (also: conflicting JDK aliases of UTF-16 and UTF-32 encodings, like `X-UTF-16LE`)
  (fix contributed by @Sense-Uesugi)
 #156: Blocking parser fails on, or misinterprets, processing instructions in internal
   DTD subset that contain quotes or markup delimiters

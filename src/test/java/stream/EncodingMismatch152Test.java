@@ -46,7 +46,53 @@ public class EncodingMismatch152Test extends base.BaseTestCase
             _verifyText(bom, "UTF-32LE", "X-UTF-32LE");
             _verifyText(bom, "UTF-32BE", "X-UTF-32BE");
             _verifyText(bom, "UTF-16LE", "Unicode");
+            _verifyText(bom, "UTF-16BE", "Unicode");
+            _verifyText(bom, "UTF-32LE", "X-UTF-32LE-BOM");
+            _verifyText(bom, "UTF-32BE", "X-UTF-32BE-BOM");
         }
+    }
+
+    @Test
+    public void testAliasesWithWrongByteOrder() throws Exception
+    {
+        for (String bom : new String[] { "", "\uFEFF" }) {
+            for (String enc : new String[] { "X-UTF-16LE", "UnicodeLittleUnmarked", "UnicodeLittle" }) {
+                _verifyFail(bom, "UTF-16BE", enc, "has different endianness (little endian)");
+            }
+            for (String enc : new String[] { "X-UTF-16BE", "UnicodeBigUnmarked" }) {
+                _verifyFail(bom, "UTF-16LE", enc, "has different endianness (big endian)");
+            }
+            for (String enc : new String[] { "X-UTF-32LE", "X-UTF-32LE-BOM" }) {
+                _verifyFail(bom, "UTF-32BE", enc, "has different endianness (little endian)");
+            }
+            for (String enc : new String[] { "X-UTF-32BE", "X-UTF-32BE-BOM" }) {
+                _verifyFail(bom, "UTF-32LE", enc, "has different endianness (big endian)");
+            }
+        }
+    }
+
+    @Test
+    public void testAliasesWithWrongWidth() throws Exception
+    {
+        for (String bom : new String[] { "", "\uFEFF" }) {
+            for (String enc : new String[] { "Unicode", "X-UTF-16LE", "UnicodeLittle" }) {
+                _verifyFail(bom, "UTF-32LE", enc,
+                        "uses 2 bytes per character; but physical encoding appeared to use 4");
+            }
+            for (String enc : new String[] { "X-UTF-32BE", "X-UTF-32BE-BOM" }) {
+                _verifyFail(bom, "UTF-16BE", enc,
+                        "uses 4 bytes per character; but physical encoding appeared to use 2");
+            }
+        }
+    }
+
+    // Error should refer to encoding by name used in the document
+    private void _verifyFail(String bom, String physical, String enc, String problem) throws Exception
+    {
+        byte[] doc = _doc(bom, physical, enc);
+        verifyException(assertThrows(XMLStreamException.class,
+                () -> F.createXMLStreamReader(new ByteArrayInputStream(doc))),
+                "Declared encoding '"+enc+"' "+problem);
     }
 
     private void _verifyText(String bom, String physical, String enc) throws Exception
